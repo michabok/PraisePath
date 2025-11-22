@@ -1,0 +1,382 @@
+'use client';
+
+import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
+import ServiceNavigation from './ServiceNavigation';
+
+interface Item {
+    id: number;
+    service_id: number;
+    title: string;
+    description: string;
+    duration: number; // seconds
+    type: string;
+    order_index: number;
+    tech_audio: string;
+    tech_video: string;
+    tech_presenting: string;
+    tech_lighting: string;
+}
+
+interface Service {
+    id: number;
+    title: string;
+    start_time: string;
+}
+
+export default function ServiceEditor({ serviceId }: { serviceId: string }) {
+    const [service, setService] = useState<Service | null>(null);
+    const [items, setItems] = useState<Item[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [isSaving, setIsSaving] = useState(false);
+    const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+    // New state for local management
+    const [deletedItemIds, setDeletedItemIds] = useState<number[]>([]);
+    const [history, setHistory] = useState<{ items: Item[], deletedItemIds: number[] }[]>([]);
+    const [redoStack, setRedoStack] = useState<{ items: Item[], deletedItemIds: number[] }[]>([]);
+    const tempIdCounter = useRef(-1);
+
+    // Initial Load Only
+    useEffect(() => {
+        fetchData();
+    }, [serviceId]);
+
+    const fetchData = async () => {
+        try {
+            const [serviceRes, itemsRes] = await Promise.all([
+                fetch(`/api/services/${serviceId}`),
+                fetch(`/api/services/${serviceId}/items`)
+            ]);
+
+            if (serviceRes.ok && itemsRes.ok) {
+                const serviceData = await serviceRes.json();
+                const itemsData = await itemsRes.json();
+                setService(serviceData);
+                setItems(itemsData);
+                setDeletedItemIds([]);
+                setHistory([]);
+                setRedoStack([]);
+                setHasUnsavedChanges(false);
+                tempIdCounter.current = -1;
+            }
+        } catch (error) {
+            console.error('Error fetching data', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const addToHistory = (newItems: Item[], newDeletedIds: number[]) => {
+        setHistory(prev => {
+            const newHistory = [...prev, { items: [...items], deletedItemIds: [...deletedItemIds] }];
+            // Limit history to 10 items
+            return newHistory.slice(-10);
+        });
+        setRedoStack([]); // Clear redo stack on new action
+        setItems(newItems);
+        setDeletedItemIds(newDeletedIds);
+        setHasUnsavedChanges(true);
+    };
+
+    const handleUndo = () => {
+        if (history.length === 0) return;
+        const lastState = history[history.length - 1];
+
+        // Push current state to redo stack
+        setRedoStack(prev => [...prev, { items: [...items], deletedItemIds: [...deletedItemIds] }]);
+
+        setItems(lastState.items);
+        setDeletedItemIds(lastState.deletedItemIds);
+        setHistory(prev => prev.slice(0, -1));
+    };
+
+    const handleRedo = () => {
+        if (redoStack.length === 0) return;
+        const nextState = redoStack[redoStack.length - 1];
+
+        // Push current state to history
+        setHistory(prev => [...prev, { items: [...items], deletedItemIds: [...deletedItemIds] }]);
+
+        setItems(nextState.items);
+        setDeletedItemIds(nextState.deletedItemIds);
+        setRedoStack(prev => prev.slice(0, -1));
+    };
+
+    const handleAddItem = async () => {
+        const newItem: Item = {
+            id: tempIdCounter.current--,
+            service_id: parseInt(serviceId),
+            title: 'New Item',
+            description: '',
+            duration: 300, // 5 mins
+            type: 'normal',
+            order_index: items.length,
+            tech_audio: '',
+            tech_video: '',
+            tech_presenting: '',
+            tech_lighting: ''
+        };
+
+        addToHistory([...items, newItem], deletedItemIds);
+    };
+
+    const handleUpdateItemLocal = (id: number, updates: Partial<Item>) => {
+        // For text updates, we don't push to history on every keystroke to avoid spamming undo.
+        // We just update state.
+        setItems(items.map(i => i.id === id ? { ...i, ...updates } : i));
+        setHasUnsavedChanges(true);
+    };
+
+    const handleSaveChanges = async () => {
+        setIsSaving(true);
+        try {
+            // 1. Delete items
+            if (deletedItemIds.length > 0) {
+                await Promise.all(deletedItemIds.map(id =>
+                    fetch(`/api/items/${id}`, { method: 'DELETE' })
+                ));
+            }
+
+            // 2. Create new items (negative IDs) and Update existing items (positive IDs)
+            // We need to handle reordering. The easiest way is to save everything with their current order_index.
+            // However, for new items, we need to POST them. For existing, PUT.
+
+            // Let's re-assign order_index based on current array order to be safe
+            const itemsToSave = items.map((item, index) => ({
+                ...item,
+                order_index: index
+            }));
+
+            await Promise.all(itemsToSave.map(async (item) => {
+                if (item.id < 0) {
+                    // Create new
+                    // Remove id so DB assigns it (or backend ignores it)
+                    const { id, ...itemData } = item;
+                    await fetch(`/api/services/${serviceId}/items`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(itemData),
+                    });
+                } else {
+                    // Update existing
+                    await fetch(`/api/items/${item.id}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(item),
+                    });
+                }
+            }));
+
+            setHasUnsavedChanges(false);
+            // Refetch to get real IDs for new items and clean state
+            await fetchData();
+        } catch (error) {
+            console.error('Error saving changes', error);
+            alert('Failed to save changes');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleDeleteItem = async (id: number) => {
+        const newItems = items.filter(i => i.id !== id);
+        let newDeletedIds = deletedItemIds;
+        if (id > 0) {
+            newDeletedIds = [...deletedItemIds, id];
+        }
+        addToHistory(newItems, newDeletedIds);
+    };
+
+    const handleMove = async (index: number, direction: 'up' | 'down') => {
+        if (direction === 'up' && index === 0) return;
+        if (direction === 'down' && index === items.length - 1) return;
+
+        const newItems = [...items];
+        const targetIndex = direction === 'up' ? index - 1 : index + 1;
+
+        // Swap in array
+        [newItems[index], newItems[targetIndex]] = [newItems[targetIndex], newItems[index]];
+
+        addToHistory(newItems, deletedItemIds);
+    };
+
+    // Time Calculation
+    const calculateTimes = () => {
+        if (!service) return [];
+        let currentTime = new Date(`2000-01-01T${service.start_time}`);
+
+        return items.map(item => {
+            const timeStr = currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            currentTime.setSeconds(currentTime.getSeconds() + item.duration);
+            return { ...item, calculatedTime: timeStr };
+        });
+    };
+
+    const itemsWithTime = calculateTimes();
+
+    if (loading) return <div className="container">Loading...</div>;
+    if (!service) return <div className="container">Service not found</div>;
+
+    return (
+        <div className="container" style={{ paddingTop: '2rem', paddingBottom: '5rem' }}>
+            <header style={{ marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                    <div style={{ marginBottom: '1rem' }}>
+                        <ServiceNavigation serviceId={serviceId} mode="edit" />
+                    </div>
+                    <h1>{service.title} <span style={{ fontSize: '1rem', opacity: 0.7, fontWeight: 'normal' }}>({service.start_time})</span></h1>
+                </div>
+                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                    {hasUnsavedChanges && <span style={{ color: 'var(--warning)', fontWeight: 'bold' }}>Unsaved Changes</span>}
+                    <button
+                        onClick={handleUndo}
+                        className="btn"
+                        style={{ backgroundColor: '#757575', color: 'white', position: 'relative', cursor: history.length === 0 ? 'not-allowed' : 'pointer' }}
+                        disabled={history.length === 0}
+                    >
+                        Undo
+                        {history.length > 0 && (
+                            <span style={{
+                                marginLeft: '0.5rem',
+                                backgroundColor: 'rgba(0,0,0,0.3)',
+                                padding: '0.1rem 0.4rem',
+                                borderRadius: '10px',
+                                fontSize: '0.85em'
+                            }}>
+                                {history.length}
+                            </span>
+                        )}
+                    </button>
+                    <button
+                        onClick={handleRedo}
+                        className="btn"
+                        style={{ backgroundColor: '#757575', color: 'white', position: 'relative', cursor: redoStack.length === 0 ? 'not-allowed' : 'pointer' }}
+                        disabled={redoStack.length === 0}
+                    >
+                        Redo
+                        {redoStack.length > 0 && (
+                            <span style={{
+                                marginLeft: '0.5rem',
+                                backgroundColor: 'rgba(0,0,0,0.3)',
+                                padding: '0.1rem 0.4rem',
+                                borderRadius: '10px',
+                                fontSize: '0.85em'
+                            }}>
+                                {redoStack.length}
+                            </span>
+                        )}
+                    </button>
+                    <button
+                        onClick={handleSaveChanges}
+                        className="btn"
+                        style={{ backgroundColor: 'var(--primary)', color: 'white' }}
+                        disabled={isSaving || !hasUnsavedChanges}
+                    >
+                        {isSaving ? 'Saving...' : 'Save Changes'}
+                    </button>
+                </div>
+            </header>
+
+            <div style={{ overflowX: 'auto' }}>
+                <table style={{ minWidth: '1000px' }}>
+                    <thead>
+                        <tr>
+                            <th style={{ width: '80px' }}>Time</th>
+                            <th style={{ width: '80px' }}>Dur</th>
+                            <th style={{ width: '300px' }}>Item</th>
+                            <th>Audio</th>
+                            <th>Video</th>
+                            <th>Presenting</th>
+                            <th>Lighting</th>
+                            <th style={{ width: '100px' }}>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {itemsWithTime.map((item, index) => (
+                            <tr key={item.id}>
+                                <td style={{ opacity: 0.7 }}>{item.calculatedTime}</td>
+                                <td>
+                                    <input
+                                        type="text"
+                                        className="input"
+                                        style={{ width: '60px', textAlign: 'center' }}
+                                        value={Math.floor(item.duration / 60) + ':' + (item.duration % 60).toString().padStart(2, '0')}
+                                        onChange={(e) => {
+                                            const parts = e.target.value.split(':');
+                                            if (parts.length === 2) {
+                                                const mins = parseInt(parts[0]) || 0;
+                                                const secs = parseInt(parts[1]) || 0;
+                                                handleUpdateItemLocal(item.id, { duration: mins * 60 + secs });
+                                            }
+                                        }}
+                                    />
+                                </td>
+                                <td>
+                                    <input
+                                        type="text"
+                                        className="input"
+                                        style={{ width: '100%', fontWeight: 'bold', marginBottom: '0.25rem' }}
+                                        value={item.title}
+                                        onChange={(e) => handleUpdateItemLocal(item.id, { title: e.target.value })}
+                                    />
+                                    <input
+                                        type="text"
+                                        className="input"
+                                        style={{ width: '100%', fontSize: '0.85rem', opacity: 0.8 }}
+                                        value={item.description || ''}
+                                        onChange={(e) => handleUpdateItemLocal(item.id, { description: e.target.value })}
+                                        placeholder="Description..."
+                                    />
+                                </td>
+                                <td>
+                                    <textarea
+                                        className="input"
+                                        style={{ width: '100%', resize: 'vertical', minHeight: '40px' }}
+                                        value={item.tech_audio || ''}
+                                        onChange={(e) => handleUpdateItemLocal(item.id, { tech_audio: e.target.value })}
+                                    />
+                                </td>
+                                <td>
+                                    <textarea
+                                        className="input"
+                                        style={{ width: '100%', resize: 'vertical', minHeight: '40px' }}
+                                        value={item.tech_video || ''}
+                                        onChange={(e) => handleUpdateItemLocal(item.id, { tech_video: e.target.value })}
+                                    />
+                                </td>
+                                <td>
+                                    <textarea
+                                        className="input"
+                                        style={{ width: '100%', resize: 'vertical', minHeight: '40px' }}
+                                        value={item.tech_presenting || ''}
+                                        onChange={(e) => handleUpdateItemLocal(item.id, { tech_presenting: e.target.value })}
+                                    />
+                                </td>
+                                <td>
+                                    <textarea
+                                        className="input"
+                                        style={{ width: '100%', resize: 'vertical', minHeight: '40px' }}
+                                        value={item.tech_lighting || ''}
+                                        onChange={(e) => handleUpdateItemLocal(item.id, { tech_lighting: e.target.value })}
+                                    />
+                                </td>
+                                <td>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                                        <button onClick={() => handleMove(index, 'up')} disabled={index === 0} className="btn" style={{ padding: '0.25rem', fontSize: '0.8rem' }}>▲</button>
+                                        <button onClick={() => handleMove(index, 'down')} disabled={index === items.length - 1} className="btn" style={{ padding: '0.25rem', fontSize: '0.8rem' }}>▼</button>
+                                        <button onClick={() => handleDeleteItem(item.id)} className="btn" style={{ padding: '0.25rem', fontSize: '0.8rem', backgroundColor: 'var(--error)', color: 'white', marginTop: '0.5rem' }}>✕</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+
+            <div style={{ marginTop: '2rem', textAlign: 'center' }}>
+                <button onClick={handleAddItem} className="btn btn-primary" style={{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}>+ Add Item</button>
+            </div>
+        </div>
+    );
+}
