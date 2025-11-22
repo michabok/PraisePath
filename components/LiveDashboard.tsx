@@ -38,6 +38,10 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
     const [currentTime, setCurrentTime] = useState(new Date());
     const [loading, setLoading] = useState(true);
     const [showSettings, setShowSettings] = useState(false);
+    const [showSidebar, setShowSidebar] = useState(true);
+    const [showNextItem, setShowNextItem] = useState(true);
+    const [currentItemHeight, setCurrentItemHeight] = useState(60); // Percentage
+    const [isDragging, setIsDragging] = useState(false);
     const [visibleColumns, setVisibleColumns] = useState<VisibleColumns>({
         audio: true,
         video: true,
@@ -161,6 +165,46 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
         });
     };
 
+    // Handle dragging to resize sections
+    const handleMouseDown = () => {
+        setIsDragging(true);
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+        if (!isDragging) return;
+
+        const mainContent = document.querySelector('main');
+        if (!mainContent) return;
+
+        const rect = mainContent.getBoundingClientRect();
+        const y = e.clientY - rect.top;
+        const percentage = (y / rect.height) * 100;
+
+        // Constrain between 20% and 80%
+        const constrainedPercentage = Math.max(20, Math.min(80, percentage));
+        setCurrentItemHeight(constrainedPercentage);
+    };
+
+    const handleMouseUp = () => {
+        setIsDragging(false);
+    };
+
+    // Add/remove mouse event listeners for dragging
+    useEffect(() => {
+        if (isDragging) {
+            window.addEventListener('mousemove', handleMouseMove as any);
+            window.addEventListener('mouseup', handleMouseUp);
+        } else {
+            window.removeEventListener('mousemove', handleMouseMove as any);
+            window.removeEventListener('mouseup', handleMouseUp);
+        }
+
+        return () => {
+            window.removeEventListener('mousemove', handleMouseMove as any);
+            window.removeEventListener('mouseup', handleMouseUp);
+        };
+    }, [isDragging]);
+
     const renderTechnicalInfo = (item: Item | undefined) => {
         if (!item) return null;
 
@@ -218,8 +262,44 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                     </div>
                     <div style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{service.title}</div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                     <div style={{ fontSize: '1.5rem' }}>{currentTime.toLocaleTimeString()}</div>
+                    <button
+                        onClick={() => setShowNextItem(!showNextItem)}
+                        style={{
+                            background: showNextItem ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.1)',
+                            border: '1px solid rgba(255, 255, 255, 0.2)',
+                            borderRadius: '8px',
+                            padding: '0.5rem 1rem',
+                            color: 'white',
+                            cursor: 'pointer',
+                            fontSize: '1.5rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.5rem'
+                        }}
+                        title="Toggle next item"
+                    >
+                        {showNextItem ? '⬇️' : '⬆️'}
+                    </button>
+                    <button
+                        onClick={() => setShowSidebar(!showSidebar)}
+                        style={{
+                            background: showSidebar ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.1)',
+                            border: '1px solid rgba(255, 255, 255, 0.2)',
+                            borderRadius: '8px',
+                            padding: '0.5rem 1rem',
+                            color: 'white',
+                            cursor: 'pointer',
+                            fontSize: '1.5rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.5rem'
+                        }}
+                        title="Toggle upcoming items"
+                    >
+                        📋
+                    </button>
                     <button
                         onClick={() => setShowSettings(!showSettings)}
                         style={{
@@ -234,65 +314,221 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                             alignItems: 'center',
                             gap: '0.5rem'
                         }}
+                        title="Display settings"
                     >
                         ⚙️
                     </button>
                 </div>
             </header>
 
-            <main style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem' }}>
-                {/* Current Item */}
-                <section style={{
-                    backgroundColor: '#1e1e1e',
-                    borderRadius: '16px',
-                    padding: '2rem',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    border: '2px solid var(--primary)'
-                }}>
-                    <h2 style={{ color: 'var(--primary)', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '2px' }}>Current Item</h2>
-                    {currentItem ? (
-                        <>
-                            <div style={{ fontSize: '4rem', fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2 }}>{currentItem.title}</div>
-                            <div style={{ fontSize: '2rem', opacity: 0.7, marginTop: '1rem' }}>{currentItem.description}</div>
-                            <div style={{ marginTop: '3rem', fontSize: '6rem', fontWeight: 'bold', fontFamily: 'monospace', color: timerColor }}>
-                                {timerDisplay}
-                            </div>
-                            <div style={{ opacity: 0.5 }}>{timerLabel}</div>
-                            {renderTechnicalInfo(currentItem)}
-                        </>
-                    ) : (
-                        <div style={{ fontSize: '2rem', opacity: 0.5 }}>No item in progress</div>
-                    )}
-                </section>
+            <main style={{ flex: 1, display: 'flex', gap: '2rem', overflow: 'hidden' }}>
+                {/* Main content area */}
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 0, minWidth: 0 }}>
+                    {/* Current Item - Dynamic height */}
+                    <section style={{
+                        flex: showNextItem ? `0 0 ${currentItemHeight}%` : '1 1 auto',
+                        backgroundColor: '#1e1e1e',
+                        borderRadius: '16px',
+                        padding: '2rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'flex-start',
+                        alignItems: 'center',
+                        border: '2px solid var(--primary)',
+                        overflow: 'auto'
+                    }}>
+                        <h2 style={{ color: 'var(--primary)', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '2px', fontSize: '1.2rem' }}>Current Item</h2>
+                        {currentItem ? (
+                            <>
+                                <div style={{ fontSize: '4rem', fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2, wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{currentItem.title}</div>
+                                <div style={{ fontSize: '2rem', opacity: 0.7, marginTop: '1rem', textAlign: 'center', wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{currentItem.description}</div>
+                                <div style={{ marginTop: '3rem', fontSize: '6rem', fontWeight: 'bold', fontFamily: 'monospace', color: timerColor }}>
+                                    {timerDisplay}
+                                </div>
+                                <div style={{ opacity: 0.5, fontSize: '1.2rem' }}>{timerLabel}</div>
+                                {renderTechnicalInfo(currentItem)}
+                            </>
+                        ) : (
+                            <div style={{ fontSize: '2rem', opacity: 0.5 }}>No item in progress</div>
+                        )}
+                    </section>
 
-                {/* Next Item */}
-                <section style={{
-                    backgroundColor: '#121212',
-                    borderRadius: '16px',
-                    padding: '2rem',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    border: '1px solid #333'
-                }}>
-                    <h2 style={{ color: 'var(--secondary)', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '2px' }}>Next Item</h2>
-                    {nextItem ? (
-                        <>
-                            <div style={{ fontSize: '3rem', fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2 }}>{nextItem.title}</div>
-                            <div style={{ fontSize: '1.5rem', opacity: 0.7, marginTop: '1rem' }}>{nextItem.description}</div>
-                            <div style={{ marginTop: '2rem', fontSize: '1.5rem', opacity: 0.5 }}>
-                                {Math.floor(nextItem.duration / 60)}:{(nextItem.duration % 60).toString().padStart(2, '0')}
-                            </div>
-                            {renderTechnicalInfo(nextItem)}
-                        </>
-                    ) : (
-                        <div style={{ fontSize: '2rem', opacity: 0.5 }}>End of Service</div>
+                    {/* Draggable divider */}
+                    {showNextItem && (
+                        <div
+                            onMouseDown={handleMouseDown}
+                            style={{
+                                height: '8px',
+                                cursor: 'ns-resize',
+                                backgroundColor: isDragging ? 'var(--primary)' : 'rgba(255, 255, 255, 0.1)',
+                                transition: isDragging ? 'none' : 'background-color 0.2s',
+                                position: 'relative',
+                                zIndex: 10,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                            }}
+                        >
+                            <div style={{
+                                width: '40px',
+                                height: '4px',
+                                borderRadius: '2px',
+                                backgroundColor: 'rgba(255, 255, 255, 0.3)'
+                            }} />
+                        </div>
                     )}
-                </section>
+
+                    {/* Next Item - Dynamic height */}
+                    {showNextItem && (
+                        <section style={{
+                            flex: `0 0 calc(${100 - currentItemHeight}% - 8px)`,
+                            backgroundColor: '#121212',
+                            borderRadius: '16px',
+                            padding: '1.5rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'flex-start',
+                            alignItems: 'center',
+                            border: '1px solid #333',
+                            overflow: 'auto'
+                        }}>
+                            <h2 style={{ color: 'var(--secondary)', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '2px', fontSize: '1rem' }}>Next Item</h2>
+                            {nextItem ? (
+                                <>
+                                    <div style={{ fontSize: '2.5rem', fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2, wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{nextItem.title}</div>
+                                    <div style={{ fontSize: '1.25rem', opacity: 0.7, marginTop: '0.75rem', textAlign: 'center', wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{nextItem.description}</div>
+                                    <div style={{ marginTop: '1.5rem', fontSize: '1.25rem', opacity: 0.5 }}>
+                                        Duration: {Math.floor(nextItem.duration / 60)}:{(nextItem.duration % 60).toString().padStart(2, '0')}
+                                    </div>
+                                    {renderTechnicalInfo(nextItem)}
+                                </>
+                            ) : (
+                                <div style={{ fontSize: '1.5rem', opacity: 0.5 }}>End of Service</div>
+                            )}
+                        </section>
+                    )}
+                </div>
+
+                {/* Right Sidebar - Upcoming Items */}
+                {showSidebar && (
+                    <aside style={{
+                        width: '350px',
+                        backgroundColor: '#1a1a1a',
+                        borderRadius: '16px',
+                        padding: '1.5rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        overflow: 'hidden'
+                    }}>
+                        <h2 style={{
+                            color: 'var(--primary)',
+                            marginBottom: '1.5rem',
+                            textTransform: 'uppercase',
+                            letterSpacing: '2px',
+                            fontSize: '1rem',
+                            borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+                            paddingBottom: '0.75rem'
+                        }}>
+                            Upcoming Items
+                        </h2>
+                        <div style={{
+                            flex: 1,
+                            overflowY: 'auto',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.75rem'
+                        }}>
+                            {(() => {
+                                // Calculate upcoming items with their start times
+                                const upcomingItems: Array<Item & { calculatedStartTime: Date }> = [];
+                                let accumulatedTime = service?.started_at ? new Date(service.started_at) : new Date(service.start_time);
+
+                                // Find the index of the current item
+                                const currentIndex = service?.active_item_id
+                                    ? items.findIndex(i => i.id === service.active_item_id)
+                                    : -1;
+
+                                // Start from the item after current (or from the beginning if no current item)
+                                const startIndex = currentIndex >= 0 ? currentIndex + 1 : 0;
+
+                                // If there's a current item, start time calculation from its end
+                                if (currentIndex >= 0 && service?.started_at) {
+                                    const current = items[currentIndex];
+                                    accumulatedTime = new Date(new Date(service.started_at).getTime() + current.duration * 1000);
+                                }
+
+                                for (let i = startIndex; i < items.length; i++) {
+                                    const item = items[i];
+                                    upcomingItems.push({
+                                        ...item,
+                                        calculatedStartTime: new Date(accumulatedTime)
+                                    });
+                                    accumulatedTime = new Date(accumulatedTime.getTime() + item.duration * 1000);
+                                }
+
+                                if (upcomingItems.length === 0) {
+                                    return (
+                                        <div style={{
+                                            opacity: 0.5,
+                                            textAlign: 'center',
+                                            padding: '2rem 0',
+                                            fontSize: '0.9rem'
+                                        }}>
+                                            No upcoming items
+                                        </div>
+                                    );
+                                }
+
+                                return upcomingItems.map((item, index) => (
+                                    <div
+                                        key={item.id}
+                                        style={{
+                                            backgroundColor: 'rgba(255, 255, 255, 0.03)',
+                                            borderRadius: '8px',
+                                            padding: '0.75rem',
+                                            border: '1px solid rgba(255, 255, 255, 0.05)',
+                                            transition: 'all 0.2s ease',
+                                            cursor: 'default'
+                                        }}
+                                        onMouseEnter={(e) => {
+                                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+                                            e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.15)';
+                                        }}
+                                        onMouseLeave={(e) => {
+                                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.03)';
+                                            e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.05)';
+                                        }}
+                                    >
+                                        <div style={{
+                                            fontSize: '0.75rem',
+                                            opacity: 0.5,
+                                            marginBottom: '0.25rem',
+                                            fontFamily: 'monospace'
+                                        }}>
+                                            {item.calculatedStartTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                        </div>
+                                        <div style={{
+                                            fontSize: '0.95rem',
+                                            fontWeight: '500',
+                                            lineHeight: 1.3,
+                                            marginBottom: '0.25rem'
+                                        }}>
+                                            {item.title}
+                                        </div>
+                                        <div style={{
+                                            fontSize: '0.75rem',
+                                            opacity: 0.6,
+                                            fontFamily: 'monospace'
+                                        }}>
+                                            {Math.floor(item.duration / 60)}:{(item.duration % 60).toString().padStart(2, '0')}
+                                        </div>
+                                    </div>
+                                ));
+                            })()}
+                        </div>
+                    </aside>
+                )}
             </main>
 
             {/* Settings Panel */}

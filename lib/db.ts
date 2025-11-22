@@ -47,4 +47,22 @@ try {
   // Column likely exists
 }
 
+// Migration: Convert old HH:mm format to YYYY-MM-DDTHH:mm format
+try {
+  const services = db.prepare('SELECT id, start_time FROM services').all() as Array<{ id: number, start_time: string }>;
+  const updateStmt = db.prepare('UPDATE services SET start_time = ? WHERE id = ?');
+
+  for (const service of services) {
+    // Check if start_time is in old format (HH:mm) vs new format (YYYY-MM-DDTHH:mm)
+    if (service.start_time && !service.start_time.includes('T')) {
+      // Old format detected, convert to new format using today's date
+      const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+      const newStartTime = `${today}T${service.start_time}`;
+      updateStmt.run(newStartTime, service.id);
+    }
+  }
+} catch (e) {
+  console.error('Migration error:', e);
+}
+
 export default db;

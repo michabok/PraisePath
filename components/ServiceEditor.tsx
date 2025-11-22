@@ -30,6 +30,8 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
     const [loading, setLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+    const [hasUnsavedServiceChanges, setHasUnsavedServiceChanges] = useState(false);
+    const [editedService, setEditedService] = useState<Service | null>(null);
 
     // New state for local management
     const [deletedItemIds, setDeletedItemIds] = useState<number[]>([]);
@@ -53,11 +55,13 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                 const serviceData = await serviceRes.json();
                 const itemsData = await itemsRes.json();
                 setService(serviceData);
+                setEditedService(serviceData);
                 setItems(itemsData);
                 setDeletedItemIds([]);
                 setHistory([]);
                 setRedoStack([]);
                 setHasUnsavedChanges(false);
+                setHasUnsavedServiceChanges(false);
                 tempIdCounter.current = -1;
             }
         } catch (error) {
@@ -125,20 +129,39 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
         // For text updates, we don't push to history on every keystroke to avoid spamming undo.
         // We just update state.
         setItems(items.map(i => i.id === id ? { ...i, ...updates } : i));
-        setHasUnsavedChanges(true);
+        if (!hasUnsavedChanges) setHasUnsavedChanges(true);
+    };
+
+    const handleUpdateService = (updates: Partial<Service>) => {
+        if (editedService) {
+            setEditedService({ ...editedService, ...updates });
+            if (!hasUnsavedServiceChanges) setHasUnsavedServiceChanges(true);
+        }
     };
 
     const handleSaveChanges = async () => {
         setIsSaving(true);
         try {
-            // 1. Delete items
+            // 1. Update service metadata if changed
+            if (hasUnsavedServiceChanges && editedService) {
+                await fetch(`/api/services/${serviceId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        title: editedService.title,
+                        start_time: editedService.start_time
+                    }),
+                });
+            }
+
+            // 2. Delete items
             if (deletedItemIds.length > 0) {
                 await Promise.all(deletedItemIds.map(id =>
                     fetch(`/api/items/${id}`, { method: 'DELETE' })
                 ));
             }
 
-            // 2. Create new items (negative IDs) and Update existing items (positive IDs)
+            // 3. Create new items (negative IDs) and Update existing items (positive IDs)
             // We need to handle reordering. The easiest way is to save everything with their current order_index.
             // However, for new items, we need to POST them. For existing, PUT.
 
@@ -169,6 +192,7 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
             }));
 
             setHasUnsavedChanges(false);
+            setHasUnsavedServiceChanges(false);
             // Refetch to get real IDs for new items and clean state
             await fetchData();
         } catch (error) {
@@ -203,8 +227,9 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
 
     // Time Calculation
     const calculateTimes = () => {
-        if (!service) return [];
-        let currentTime = new Date(`2000-01-01T${service.start_time}`);
+        if (!editedService) return [];
+        // Parse the datetime string (YYYY-MM-DDTHH:mm)
+        let currentTime = new Date(editedService.start_time);
 
         return items.map(item => {
             const timeStr = currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -216,19 +241,56 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
     const itemsWithTime = calculateTimes();
 
     if (loading) return <div className="container">Loading...</div>;
-    if (!service) return <div className="container">Service not found</div>;
+    if (!service || !editedService) return <div className="container">Service not found</div>;
+
+    // Extract date and time from editedService.start_time (YYYY-MM-DDTHH:mm)
+    const dateTimeParts = editedService.start_time.split('T');
+    const serviceDate = dateTimeParts[0] || '';
+    const serviceTime = dateTimeParts[1] || '';
 
     return (
         <div className="container" style={{ paddingTop: '2rem', paddingBottom: '5rem' }}>
-            <header style={{ marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                    <div style={{ marginBottom: '1rem' }}>
-                        <ServiceNavigation serviceId={serviceId} mode="edit" />
-                    </div>
-                    <h1>{service.title} <span style={{ fontSize: '1rem', opacity: 0.7, fontWeight: 'normal' }}>({service.start_time})</span></h1>
+            <header style={{ marginBottom: '2rem' }}>
+                <div style={{ marginBottom: '1rem' }}>
+                    <ServiceNavigation serviceId={serviceId} mode="edit" />
                 </div>
-                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                    {hasUnsavedChanges && <span style={{ color: 'var(--warning)', fontWeight: 'bold' }}>Unsaved Changes</span>}
+
+                {/* Editable Service Details */}
+                <div style={{ marginBottom: '1.5rem', display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div style={{ flex: '1 1 300px' }}>
+                        <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Service Title</label>
+                        <input
+                            type="text"
+                            className="input"
+                            style={{ width: '100%', fontSize: '1.5rem', fontWeight: 'bold' }}
+                            value={editedService.title}
+                            onChange={(e) => handleUpdateService({ title: e.target.value })}
+                        />
+                    </div>
+                    <div style={{ flex: '0 1 180px' }}>
+                        <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Date</label>
+                        <input
+                            type="date"
+                            className="input"
+                            style={{ width: '100%' }}
+                            value={serviceDate}
+                            onChange={(e) => handleUpdateService({ start_time: `${e.target.value}T${serviceTime}` })}
+                        />
+                    </div>
+                    <div style={{ flex: '0 1 120px' }}>
+                        <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Start Time</label>
+                        <input
+                            type="time"
+                            className="input"
+                            style={{ width: '100%' }}
+                            value={serviceTime}
+                            onChange={(e) => handleUpdateService({ start_time: `${serviceDate}T${e.target.value}` })}
+                        />
+                    </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', justifyContent: 'flex-end' }}>
+                    {(hasUnsavedChanges || hasUnsavedServiceChanges) && <span style={{ color: 'var(--warning)', fontWeight: 'bold' }}>Unsaved Changes</span>}
                     <button
                         onClick={handleUndo}
                         className="btn"
@@ -271,7 +333,7 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                         onClick={handleSaveChanges}
                         className="btn"
                         style={{ backgroundColor: 'var(--primary)', color: 'white' }}
-                        disabled={isSaving || !hasUnsavedChanges}
+                        disabled={isSaving || (!hasUnsavedChanges && !hasUnsavedServiceChanges)}
                     >
                         {isSaving ? 'Saving...' : 'Save Changes'}
                     </button>

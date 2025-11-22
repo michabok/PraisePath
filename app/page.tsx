@@ -13,6 +13,7 @@ interface Service {
 export default function Home() {
   const [services, setServices] = useState<Service[]>([]);
   const [newTitle, setNewTitle] = useState('');
+  const [newStartDate, setNewStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [newStartTime, setNewStartTime] = useState('10:00');
   const [loading, setLoading] = useState(true);
 
@@ -38,7 +39,7 @@ export default function Home() {
       const res = await fetch('/api/services', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: newTitle, start_time: newStartTime }),
+        body: JSON.stringify({ title: newTitle, start_time: `${newStartDate}T${newStartTime}` }),
       });
       if (res.ok) {
         setNewTitle('');
@@ -67,8 +68,8 @@ export default function Home() {
 
       <section style={{ marginBottom: '3rem', backgroundColor: 'var(--surface)', padding: '1.5rem', borderRadius: '8px' }}>
         <h2 style={{ marginBottom: '1rem' }}>Create New Service</h2>
-        <form onSubmit={handleCreate} style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end' }}>
-          <div style={{ flex: 1 }}>
+        <form onSubmit={handleCreate} style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 250px' }}>
             <label style={{ display: 'block', marginBottom: '0.5rem' }}>Service Title</label>
             <input
               type="text"
@@ -80,7 +81,18 @@ export default function Home() {
               required
             />
           </div>
-          <div>
+          <div style={{ flex: '0 1 150px' }}>
+            <label style={{ display: 'block', marginBottom: '0.5rem' }}>Date</label>
+            <input
+              type="date"
+              className="input"
+              style={{ width: '100%' }}
+              value={newStartDate}
+              onChange={(e) => setNewStartDate(e.target.value)}
+              required
+            />
+          </div>
+          <div style={{ flex: '0 1 120px' }}>
             <label style={{ display: 'block', marginBottom: '0.5rem' }}>Start Time</label>
             <input
               type="time"
@@ -130,7 +142,14 @@ export default function Home() {
                 }}>
                   <div>
                     <h3 style={{ marginBottom: '0.25rem' }}>{service.title}</h3>
-                    <p style={{ color: 'var(--on-surface)', opacity: 0.7 }}>Starts at {service.start_time}</p>
+                    <p style={{ color: 'var(--on-surface)', opacity: 0.7 }}>
+                      {(() => {
+                        const dateTime = new Date(service.start_time);
+                        const dateStr = dateTime.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                        const timeStr = dateTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+                        return `${dateStr} at ${timeStr}`;
+                      })()}
+                    </p>
                   </div>
                 </Link>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>

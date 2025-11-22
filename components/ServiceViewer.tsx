@@ -58,7 +58,8 @@ export default function ServiceViewer({ serviceId }: { serviceId: string }) {
 
     const calculateTimes = () => {
         if (!service) return [];
-        let currentTime = new Date(`2000-01-01T${service.start_time}`);
+        // Parse the datetime string (YYYY-MM-DDTHH:mm)
+        let currentTime = new Date(service.start_time);
 
         return items.map(item => {
             const timeStr = currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -79,7 +80,15 @@ export default function ServiceViewer({ serviceId }: { serviceId: string }) {
                     <div style={{ marginBottom: '1rem' }}>
                         <ServiceNavigation serviceId={serviceId} mode="view" />
                     </div>
-                    <h1>{service.title} <span style={{ fontSize: '1rem', opacity: 0.7, fontWeight: 'normal' }}>({service.start_time})</span></h1>
+                    <h1>{service.title}</h1>
+                    <p style={{ fontSize: '1rem', opacity: 0.7, marginTop: '0.5rem' }}>
+                        {(() => {
+                            const dateTime = new Date(service.start_time);
+                            const dateStr = dateTime.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+                            const timeStr = dateTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+                            return `${dateStr} at ${timeStr}`;
+                        })()}
+                    </p>
                 </div>
             </header>
 
