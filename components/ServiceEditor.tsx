@@ -249,47 +249,62 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
     const serviceTime = dateTimeParts[1] || '';
 
     return (
-        <div className="container" style={{ paddingTop: '2rem', paddingBottom: '5rem' }}>
-            <header style={{ marginBottom: '2rem' }}>
-                <div style={{ marginBottom: '1rem' }}>
-                    <ServiceNavigation serviceId={serviceId} mode="edit" />
+        <div style={{
+            minHeight: '100vh',
+            backgroundColor: 'var(--background)',
+            color: 'var(--on-background)',
+            display: 'flex',
+            flexDirection: 'column'
+        }}>
+            <header style={{
+                padding: '1rem 2rem',
+                borderBottom: '1px solid var(--border)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                backgroundColor: 'var(--surface)'
+            }}>
+                <div style={{ flex: 1 }}>
+                    <div style={{ marginBottom: '1rem' }}>
+                        <ServiceNavigation serviceId={serviceId} mode="edit" />
+                    </div>
+
+                    {/* Editable Service Details */}
+                    <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <div style={{ flex: '1 1 300px' }}>
+                            <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Service Title</label>
+                            <input
+                                type="text"
+                                className="input"
+                                style={{ width: '100%', fontSize: '1.5rem', fontWeight: 'bold' }}
+                                value={editedService.title}
+                                onChange={(e) => handleUpdateService({ title: e.target.value })}
+                            />
+                        </div>
+                        <div style={{ flex: '0 1 180px' }}>
+                            <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Date</label>
+                            <input
+                                type="date"
+                                className="input"
+                                style={{ width: '100%' }}
+                                value={serviceDate}
+                                onChange={(e) => handleUpdateService({ start_time: `${e.target.value}T${serviceTime}` })}
+                            />
+                        </div>
+                        <div style={{ flex: '0 1 120px' }}>
+                            <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Start Time</label>
+                            <input
+                                type="time"
+                                className="input"
+                                style={{ width: '100%' }}
+                                value={serviceTime}
+                                onChange={(e) => handleUpdateService({ start_time: `${serviceDate}T${e.target.value}` })}
+                            />
+                        </div>
+                    </div>
                 </div>
 
-                {/* Editable Service Details */}
-                <div style={{ marginBottom: '1.5rem', display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <div style={{ flex: '1 1 300px' }}>
-                        <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Service Title</label>
-                        <input
-                            type="text"
-                            className="input"
-                            style={{ width: '100%', fontSize: '1.5rem', fontWeight: 'bold' }}
-                            value={editedService.title}
-                            onChange={(e) => handleUpdateService({ title: e.target.value })}
-                        />
-                    </div>
-                    <div style={{ flex: '0 1 180px' }}>
-                        <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Date</label>
-                        <input
-                            type="date"
-                            className="input"
-                            style={{ width: '100%' }}
-                            value={serviceDate}
-                            onChange={(e) => handleUpdateService({ start_time: `${e.target.value}T${serviceTime}` })}
-                        />
-                    </div>
-                    <div style={{ flex: '0 1 120px' }}>
-                        <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Start Time</label>
-                        <input
-                            type="time"
-                            className="input"
-                            style={{ width: '100%' }}
-                            value={serviceTime}
-                            onChange={(e) => handleUpdateService({ start_time: `${serviceDate}T${e.target.value}` })}
-                        />
-                    </div>
-                </div>
-
-                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', justifyContent: 'flex-end' }}>
+                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', justifyContent: 'flex-end', marginLeft: '2rem' }}>
                     {(hasUnsavedChanges || hasUnsavedServiceChanges) && <span style={{ color: 'var(--warning)', fontWeight: 'bold' }}>Unsaved Changes</span>}
                     <button
                         onClick={handleUndo}
@@ -340,25 +355,25 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                 </div>
             </header>
 
-            <div style={{ overflowX: 'auto' }}>
-                <table style={{ minWidth: '1000px' }}>
+            <main style={{ flex: 1, padding: '2rem', overflowX: 'auto' }}>
+                <table style={{ width: '100%', minWidth: '1000px', borderCollapse: 'collapse' }}>
                     <thead>
-                        <tr>
-                            <th style={{ width: '80px' }}>Time</th>
-                            <th style={{ width: '80px' }}>Dur</th>
-                            <th style={{ width: '300px' }}>Item</th>
-                            <th>Audio</th>
-                            <th>Video</th>
-                            <th>Presenting</th>
-                            <th>Lighting</th>
-                            <th style={{ width: '100px' }}>Actions</th>
+                        <tr style={{ borderBottom: '1px solid var(--border)', textAlign: 'left' }}>
+                            <th style={{ padding: '1rem', width: '80px' }}>Time</th>
+                            <th style={{ padding: '1rem', width: '80px' }}>Dur</th>
+                            <th style={{ padding: '1rem', width: '450px' }}>Item</th>
+                            <th style={{ padding: '1rem' }}>Audio</th>
+                            <th style={{ padding: '1rem' }}>Video</th>
+                            <th style={{ padding: '1rem' }}>Presenting</th>
+                            <th style={{ padding: '1rem' }}>Lighting</th>
+                            <th style={{ padding: '1rem', width: '100px' }}>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {itemsWithTime.map((item, index) => (
-                            <tr key={item.id}>
-                                <td style={{ opacity: 0.7 }}>{item.calculatedTime}</td>
-                                <td>
+                            <tr key={item.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                                <td style={{ padding: '1rem', opacity: 0.7 }}>{item.calculatedTime}</td>
+                                <td style={{ padding: '1rem' }}>
                                     <input
                                         type="text"
                                         className="input"
@@ -374,7 +389,7 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                                         }}
                                     />
                                 </td>
-                                <td>
+                                <td style={{ padding: '1rem' }}>
                                     <input
                                         type="text"
                                         className="input"
@@ -382,16 +397,15 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                                         value={item.title}
                                         onChange={(e) => handleUpdateItemLocal(item.id, { title: e.target.value })}
                                     />
-                                    <input
-                                        type="text"
+                                    <textarea
                                         className="input"
-                                        style={{ width: '100%', fontSize: '0.85rem', opacity: 0.8 }}
+                                        style={{ width: '100%', fontSize: '0.85rem', opacity: 0.8, minHeight: '60px', resize: 'vertical' }}
                                         value={item.description || ''}
                                         onChange={(e) => handleUpdateItemLocal(item.id, { description: e.target.value })}
                                         placeholder="Description..."
                                     />
                                 </td>
-                                <td>
+                                <td style={{ padding: '1rem' }}>
                                     <textarea
                                         className="input"
                                         style={{ width: '100%', resize: 'vertical', minHeight: '40px' }}
@@ -399,7 +413,7 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                                         onChange={(e) => handleUpdateItemLocal(item.id, { tech_audio: e.target.value })}
                                     />
                                 </td>
-                                <td>
+                                <td style={{ padding: '1rem' }}>
                                     <textarea
                                         className="input"
                                         style={{ width: '100%', resize: 'vertical', minHeight: '40px' }}
@@ -407,7 +421,7 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                                         onChange={(e) => handleUpdateItemLocal(item.id, { tech_video: e.target.value })}
                                     />
                                 </td>
-                                <td>
+                                <td style={{ padding: '1rem' }}>
                                     <textarea
                                         className="input"
                                         style={{ width: '100%', resize: 'vertical', minHeight: '40px' }}
@@ -415,7 +429,7 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                                         onChange={(e) => handleUpdateItemLocal(item.id, { tech_presenting: e.target.value })}
                                     />
                                 </td>
-                                <td>
+                                <td style={{ padding: '1rem' }}>
                                     <textarea
                                         className="input"
                                         style={{ width: '100%', resize: 'vertical', minHeight: '40px' }}
@@ -423,7 +437,7 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                                         onChange={(e) => handleUpdateItemLocal(item.id, { tech_lighting: e.target.value })}
                                     />
                                 </td>
-                                <td>
+                                <td style={{ padding: '1rem' }}>
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                                         <button onClick={() => handleMove(index, 'up')} disabled={index === 0} className="btn" style={{ padding: '0.25rem', fontSize: '0.8rem' }}>▲</button>
                                         <button onClick={() => handleMove(index, 'down')} disabled={index === items.length - 1} className="btn" style={{ padding: '0.25rem', fontSize: '0.8rem' }}>▼</button>
@@ -434,11 +448,11 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                         ))}
                     </tbody>
                 </table>
-            </div>
 
-            <div style={{ marginTop: '2rem', textAlign: 'center' }}>
-                <button onClick={handleAddItem} className="btn btn-primary" style={{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}>+ Add Item</button>
-            </div>
+                <div style={{ marginTop: '2rem', textAlign: 'center' }}>
+                    <button onClick={handleAddItem} className="btn btn-primary" style={{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}>+ Add Item</button>
+                </div>
+            </main>
         </div>
     );
 }

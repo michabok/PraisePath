@@ -74,14 +74,27 @@ export default function ServiceViewer({ serviceId }: { serviceId: string }) {
     if (!service) return <div className="container">Service not found</div>;
 
     return (
-        <div className="container" style={{ paddingTop: '2rem', paddingBottom: '5rem' }}>
-            <header style={{ marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{
+            minHeight: '100vh',
+            backgroundColor: 'var(--background)',
+            color: 'var(--on-background)',
+            display: 'flex',
+            flexDirection: 'column'
+        }}>
+            <header style={{
+                padding: '1rem 2rem',
+                borderBottom: '1px solid var(--border)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                backgroundColor: 'var(--surface)'
+            }}>
                 <div>
                     <div style={{ marginBottom: '1rem' }}>
                         <ServiceNavigation serviceId={serviceId} mode="view" />
                     </div>
-                    <h1>{service.title}</h1>
-                    <p style={{ fontSize: '1rem', opacity: 0.7, marginTop: '0.5rem' }}>
+                    <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{service.title}</h1>
+                    <p style={{ fontSize: '0.9rem', opacity: 0.7, marginTop: '0.25rem' }}>
                         {(() => {
                             const dateTime = new Date(service.start_time);
                             const dateStr = dateTime.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
@@ -92,39 +105,39 @@ export default function ServiceViewer({ serviceId }: { serviceId: string }) {
                 </div>
             </header>
 
-            <div style={{ overflowX: 'auto' }}>
-                <table style={{ minWidth: '1000px' }}>
+            <main style={{ flex: 1, padding: '2rem', overflowX: 'auto' }}>
+                <table style={{ width: '100%', minWidth: '1000px', borderCollapse: 'collapse' }}>
                     <thead>
-                        <tr>
-                            <th style={{ width: '80px' }}>Time</th>
-                            <th style={{ width: '80px' }}>Dur</th>
-                            <th style={{ width: '300px' }}>Item</th>
-                            <th>Audio</th>
-                            <th>Video</th>
-                            <th>Presenting</th>
-                            <th>Lighting</th>
+                        <tr style={{ borderBottom: '1px solid var(--border)', textAlign: 'left' }}>
+                            <th style={{ padding: '1rem', width: '80px' }}>Time</th>
+                            <th style={{ padding: '1rem', width: '80px' }}>Dur</th>
+                            <th style={{ padding: '1rem', width: '450px' }}>Item</th>
+                            <th style={{ padding: '1rem' }}>Audio</th>
+                            <th style={{ padding: '1rem' }}>Video</th>
+                            <th style={{ padding: '1rem' }}>Presenting</th>
+                            <th style={{ padding: '1rem' }}>Lighting</th>
                         </tr>
                     </thead>
                     <tbody>
                         {itemsWithTime.map((item) => (
-                            <tr key={item.id}>
-                                <td style={{ opacity: 0.7 }}>{item.calculatedTime}</td>
-                                <td>
+                            <tr key={item.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                                <td style={{ padding: '1rem', opacity: 0.7 }}>{item.calculatedTime}</td>
+                                <td style={{ padding: '1rem' }}>
                                     {Math.floor(item.duration / 60)}:{(item.duration % 60).toString().padStart(2, '0')}
                                 </td>
-                                <td>
+                                <td style={{ padding: '1rem' }}>
                                     <div style={{ fontWeight: 'bold' }}>{item.title}</div>
                                     <div style={{ fontSize: '0.85rem', opacity: 0.8 }}>{item.description}</div>
                                 </td>
-                                <td>{item.tech_audio}</td>
-                                <td>{item.tech_video}</td>
-                                <td>{item.tech_presenting}</td>
-                                <td>{item.tech_lighting}</td>
+                                <td style={{ padding: '1rem' }}>{item.tech_audio}</td>
+                                <td style={{ padding: '1rem' }}>{item.tech_video}</td>
+                                <td style={{ padding: '1rem' }}>{item.tech_presenting}</td>
+                                <td style={{ padding: '1rem' }}>{item.tech_lighting}</td>
                             </tr>
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </main>
         </div>
     );
 }

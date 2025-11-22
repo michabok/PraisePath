@@ -11,7 +11,10 @@ interface Item {
     description: string;
     duration: number;
     type: string;
-    order_index: number;
+    tech_audio?: string;
+    tech_video?: string;
+    tech_presenting?: string;
+    tech_lighting?: string;
 }
 
 interface Service {
@@ -29,6 +32,7 @@ export default function ControllerPage() {
     const [items, setItems] = useState<Item[]>([]);
     const [loading, setLoading] = useState(true);
     const [currentTime, setCurrentTime] = useState(new Date());
+    const [showTechInfo, setShowTechInfo] = useState(false);
 
     useEffect(() => {
         fetchData();
@@ -147,7 +151,159 @@ export default function ControllerPage() {
 
             <main style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '1rem', gap: '1rem', maxWidth: '1400px', margin: '0 auto', width: '100%' }}>
 
-                {/* TOP SECTION: NEXT ITEM TRIGGER (Primary Focus) */}
+                {/* TOP SECTION: ACTIVE ITEM & TIMER (Primary Focus) */}
+                <section style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr',
+                    gap: '1rem'
+                }}>
+                    <div style={{
+                        backgroundColor: 'var(--surface)',
+                        borderRadius: '12px',
+                        padding: '1.5rem',
+                        border: activeItem ? `1px solid ${isOvertime ? 'var(--error)' : 'var(--primary)'}` : '1px solid var(--border)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '1rem'
+                    }}>
+                        <div style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'flex-start'
+                        }}>
+                            <div>
+                                <h3 style={{ color: isOvertime ? 'var(--error)' : 'var(--primary)', textTransform: 'uppercase', fontSize: '0.8rem', letterSpacing: '1px', marginBottom: '0.5rem' }}>
+                                    {activeItem ? 'Now Playing' : 'Status'}
+                                </h3>
+                                <div style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
+                                    {activeItem ? activeItem.title : 'No item active'}
+                                </div>
+
+                                {/* Description Display */}
+                                {activeItem && activeItem.description && (
+                                    <div style={{
+                                        marginTop: '0.5rem',
+                                        fontSize: '1rem',
+                                        opacity: 0.8,
+                                        maxWidth: '600px',
+                                        whiteSpace: showTechInfo ? 'pre-wrap' : 'nowrap',
+                                        overflow: showTechInfo ? 'visible' : 'hidden',
+                                        textOverflow: showTechInfo ? 'clip' : 'ellipsis'
+                                    }}>
+                                        {activeItem.description}
+                                    </div>
+                                )}
+
+                                {activeItem && (
+                                    <button
+                                        onClick={() => setShowTechInfo(!showTechInfo)}
+                                        style={{
+                                            marginTop: '0.5rem',
+                                            background: 'none',
+                                            border: 'none',
+                                            color: 'var(--primary)',
+                                            cursor: 'pointer',
+                                            fontSize: '0.9rem',
+                                            padding: 0,
+                                            textDecoration: 'underline'
+                                        }}
+                                    >
+                                        {showTechInfo ? 'Hide More Info' : 'Show More Info'}
+                                    </button>
+                                )}
+                            </div>
+
+                            {activeItem && (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
+                                    <div style={{ textAlign: 'right' }}>
+                                        <div style={{
+                                            fontSize: '3rem',
+                                            fontFamily: 'monospace',
+                                            fontWeight: 'bold',
+                                            color: isOvertime ? 'var(--error)' : 'var(--on-background)',
+                                            lineHeight: 1
+                                        }}>
+                                            {timerDisplay}
+                                        </div>
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                        <button
+                                            onClick={() => adjustTime(60)}
+                                            className="btn"
+                                            style={{
+                                                backgroundColor: 'var(--surface)',
+                                                color: 'var(--primary)',
+                                                fontSize: '1.2rem',
+                                                padding: '0.75rem 1.5rem',
+                                                fontWeight: 'bold',
+                                                border: '2px solid var(--primary)'
+                                            }}
+                                        >
+                                            +1m
+                                        </button>
+                                        <button
+                                            onClick={() => adjustTime(-60)}
+                                            className="btn"
+                                            style={{
+                                                backgroundColor: 'var(--surface)',
+                                                color: 'var(--primary)',
+                                                fontSize: '1.2rem',
+                                                padding: '0.75rem 1.5rem',
+                                                fontWeight: 'bold',
+                                                border: '2px solid var(--primary)'
+                                            }}
+                                        >
+                                            -1m
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Tech Info Panel */}
+                        {activeItem && showTechInfo && (
+                            <div style={{
+                                marginTop: '1rem',
+                                padding: '1rem',
+                                backgroundColor: 'rgba(0,0,0,0.2)',
+                                borderRadius: '8px',
+                                display: 'grid',
+                                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                                gap: '1rem'
+                            }}>
+                                {activeItem.tech_audio && (
+                                    <div>
+                                        <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Audio</div>
+                                        <div>{activeItem.tech_audio}</div>
+                                    </div>
+                                )}
+                                {activeItem.tech_video && (
+                                    <div>
+                                        <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Video</div>
+                                        <div>{activeItem.tech_video}</div>
+                                    </div>
+                                )}
+                                {activeItem.tech_presenting && (
+                                    <div>
+                                        <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Presenting</div>
+                                        <div>{activeItem.tech_presenting}</div>
+                                    </div>
+                                )}
+                                {activeItem.tech_lighting && (
+                                    <div>
+                                        <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Lighting</div>
+                                        <div>{activeItem.tech_lighting}</div>
+                                    </div>
+                                )}
+                                {!activeItem.tech_audio && !activeItem.tech_video && !activeItem.tech_presenting && !activeItem.tech_lighting && (
+                                    <div style={{ opacity: 0.5, fontStyle: 'italic' }}>No technical notes for this item.</div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </section>
+
+                {/* MIDDLE SECTION: NEXT ITEM TRIGGER (Secondary Focus) */}
                 <section style={{ flex: '0 0 auto' }}>
                     {nextItem ? (
                         <button
@@ -188,52 +344,6 @@ export default function ControllerPage() {
                             End of Service
                         </div>
                     )}
-                </section>
-
-                {/* MIDDLE SECTION: ACTIVE ITEM & TIMER (Secondary Focus) */}
-                <section style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr',
-                    gap: '1rem'
-                }}>
-                    <div style={{
-                        backgroundColor: 'var(--surface)',
-                        borderRadius: '12px',
-                        padding: '1.5rem',
-                        border: activeItem ? `1px solid ${isOvertime ? 'var(--error)' : 'var(--primary)'}` : '1px solid var(--border)',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center'
-                    }}>
-                        <div>
-                            <h3 style={{ color: isOvertime ? 'var(--error)' : 'var(--primary)', textTransform: 'uppercase', fontSize: '0.8rem', letterSpacing: '1px', marginBottom: '0.5rem' }}>
-                                {activeItem ? 'Now Playing' : 'Status'}
-                            </h3>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
-                                {activeItem ? activeItem.title : 'No item active'}
-                            </div>
-                        </div>
-
-                        {activeItem && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
-                                <div style={{ textAlign: 'right' }}>
-                                    <div style={{
-                                        fontSize: '3rem',
-                                        fontFamily: 'monospace',
-                                        fontWeight: 'bold',
-                                        color: isOvertime ? 'var(--error)' : 'var(--on-background)',
-                                        lineHeight: 1
-                                    }}>
-                                        {timerDisplay}
-                                    </div>
-                                </div>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                                    <button onClick={() => adjustTime(60)} className="btn" style={{ backgroundColor: 'var(--surface-hover)', fontSize: '0.8rem' }}>+1m</button>
-                                    <button onClick={() => adjustTime(-60)} className="btn" style={{ backgroundColor: 'var(--surface-hover)', fontSize: '0.8rem' }}>-1m</button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
                 </section>
 
                 {/* BOTTOM SECTION: ITEM LIST */}

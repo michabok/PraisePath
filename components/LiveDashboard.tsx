@@ -222,20 +222,23 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                 marginTop: '2rem',
                 display: 'flex',
                 gap: '1rem',
-                flexWrap: 'wrap',
-                justifyContent: 'center'
+                width: '100%',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start' // Ensure items align at the top
             }}>
                 {techFields.map(field => (
                     <div key={field.key} style={{
+                        flex: 1,
                         backgroundColor: 'rgba(255, 255, 255, 0.05)',
                         padding: '0.5rem 1rem',
                         borderRadius: '8px',
-                        border: '1px solid rgba(255, 255, 255, 0.1)'
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        minWidth: 0 // Allows flex items to shrink below content size if needed
                     }}>
-                        <div style={{ fontSize: '0.75rem', opacity: 0.6, textTransform: 'uppercase', letterSpacing: '1px' }}>
+                        <div style={{ fontSize: '0.75rem', opacity: 0.6, textTransform: 'uppercase', letterSpacing: '1px', wordWrap: 'break-word' }}>
                             {field.label}
                         </div>
-                        <div style={{ fontSize: '1rem', marginTop: '0.25rem' }}>
+                        <div style={{ fontSize: '1rem', marginTop: '0.25rem', wordWrap: 'break-word' }}>
                             {field.value}
                         </div>
                     </div>
