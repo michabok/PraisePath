@@ -173,16 +173,16 @@ export default function Home() {
                   </div>
                 </Link>
                 <div className="desktop-only" style={{ display: 'flex', gap: '0.5rem' }}>
+                  <Link href={`/service/${service.id}/view`} className="btn" style={{ backgroundColor: 'var(--primary)', color: 'black' }}>
+                    View
+                  </Link>
                   <Link href={`/service/${service.id}/edit`} className="btn" style={{ backgroundColor: 'var(--secondary)', color: 'black' }}>
                     Edit
-                  </Link>
-                  <Link href={`/service/${service.id}/view`} className="btn" style={{ backgroundColor: '#4caf50', color: 'white' }}>
-                    View
                   </Link>
                   <Link href={`/service/${service.id}/live`} className="btn" style={{ backgroundColor: '#f44336', color: 'white' }}>
                     Live
                   </Link>
-                  <Link href={`/service/${service.id}/controller`} className="btn" style={{ backgroundColor: '#9c27b0', color: 'white' }}>
+                  <Link href={`/service/${service.id}/controller`} className="btn" style={{ backgroundColor: '#2196f3', color: 'white' }}>
                     Controller
                   </Link>
                   <button onClick={() => handleDelete(service.id)} className="btn" style={{ border: '1px solid var(--error)', color: 'var(--error)', marginLeft: '1rem' }}>
