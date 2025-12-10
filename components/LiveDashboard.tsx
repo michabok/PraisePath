@@ -1,8 +1,9 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Maximize, Settings, List, Timer, X, Link as LinkIcon, Check, ArrowUp, ArrowDown } from 'lucide-react';
 import ServiceNavigation from './ServiceNavigation';
 
 interface Item {
@@ -38,20 +39,16 @@ interface LayoutSettings {
     showNextItem: boolean;
     visibleColumns: VisibleColumns;
     showNextItemDescription: boolean;
-    currentItemHeight: number;
+    currentItemHeight: number; // Percentage of screen height
     showCurrentItemDescription: boolean;
     showCountdown: boolean;
     showNextItemDuration: boolean;
-    // Font sizes (in rem)
-    currentItemTitleSize: number;
-    currentItemDescSize: number;
-    timerSize: number;
-    nextItemTitleSize: number;
-    nextItemDescSize: number;
-    nextItemDurationSize: number;
-    // Auto-scale options
-    autoScaleCurrentDesc: boolean;
-    autoScaleTimer: boolean;
+    fontSizeCurrentTitle: number;
+    fontSizeCurrentDesc: number;
+    fontSizeTimer: number;
+    fontSizeNextTitle: number;
+    fontSizeNextDesc: number;
+    fontSizeNextDuration: number;
 }
 
 export default function LiveDashboard({ serviceId }: { serviceId: string }) {
@@ -79,18 +76,16 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
     const [showCountdown, setShowCountdown] = useState(true);
     const [showNextItemDuration, setShowNextItemDuration] = useState(true);
     const [isFullscreen, setIsFullscreen] = useState(false);
+    const [isTimerOnly, setIsTimerOnly] = useState(false);
 
-    // Font sizes (in rem)
-    const [currentItemTitleSize, setCurrentItemTitleSize] = useState(4);
-    const [currentItemDescSize, setCurrentItemDescSize] = useState(2);
-    const [timerSize, setTimerSize] = useState(6);
-    const [nextItemTitleSize, setNextItemTitleSize] = useState(2.5);
-    const [nextItemDescSize, setNextItemDescSize] = useState(1.25);
-    const [nextItemDurationSize, setNextItemDurationSize] = useState(1.25);
-
-    // Auto-scale options
-    const [autoScaleCurrentDesc, setAutoScaleCurrentDesc] = useState(false);
-    const [autoScaleTimer, setAutoScaleTimer] = useState(false);
+    // Font size state variables (in rem)
+    const [fontSizeCurrentTitle, setFontSizeCurrentTitle] = useState(4);
+    const [fontSizeCurrentDesc, setFontSizeCurrentDesc] = useState(2);
+    const [fontSizeTimer, setFontSizeTimer] = useState(6);
+    const [fontSizeNextTitle, setFontSizeNextTitle] = useState(2.5);
+    const [fontSizeNextDesc, setFontSizeNextDesc] = useState(1.25);
+    const [fontSizeNextDuration, setFontSizeNextDuration] = useState(1.25);
+    const [activeTab, setActiveTab] = useState<'visibility' | 'fonts' | 'share'>('visibility');
 
     // Helper functions for layout encoding/decoding
     const encodeLayoutSettings = (): string => {
@@ -103,14 +98,12 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
             showCurrentItemDescription,
             showCountdown,
             showNextItemDuration,
-            currentItemTitleSize,
-            currentItemDescSize,
-            timerSize,
-            nextItemTitleSize,
-            nextItemDescSize,
-            nextItemDurationSize,
-            autoScaleCurrentDesc,
-            autoScaleTimer
+            fontSizeCurrentTitle,
+            fontSizeCurrentDesc,
+            fontSizeTimer,
+            fontSizeNextTitle,
+            fontSizeNextDesc,
+            fontSizeNextDuration
         };
         return btoa(JSON.stringify(settings));
     };
@@ -160,6 +153,28 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
         }
     };
 
+    const toggleTimerOnly = async () => {
+        try {
+            if (!isTimerOnly) {
+                // Enter timer only mode
+                if (!document.fullscreenElement) {
+                    await document.documentElement.requestFullscreen();
+                }
+                setIsTimerOnly(true);
+                setIsFullscreen(true);
+            } else {
+                // Exit timer only mode
+                if (document.fullscreenElement) {
+                    await document.exitFullscreen();
+                }
+                setIsTimerOnly(false);
+                setIsFullscreen(false);
+            }
+        } catch (e) {
+            console.error('Timer only mode error', e);
+        }
+    };
+
     // Listen for fullscreen changes (e.g., user pressing ESC)
     useEffect(() => {
         const handleFullscreenChange = () => {
@@ -195,32 +210,12 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                 if (layoutSettings.showNextItemDuration !== undefined) {
                     setShowNextItemDuration(layoutSettings.showNextItemDuration);
                 }
-                // Font sizes
-                if (layoutSettings.currentItemTitleSize !== undefined) {
-                    setCurrentItemTitleSize(layoutSettings.currentItemTitleSize);
-                }
-                if (layoutSettings.currentItemDescSize !== undefined) {
-                    setCurrentItemDescSize(layoutSettings.currentItemDescSize);
-                }
-                if (layoutSettings.timerSize !== undefined) {
-                    setTimerSize(layoutSettings.timerSize);
-                }
-                if (layoutSettings.nextItemTitleSize !== undefined) {
-                    setNextItemTitleSize(layoutSettings.nextItemTitleSize);
-                }
-                if (layoutSettings.nextItemDescSize !== undefined) {
-                    setNextItemDescSize(layoutSettings.nextItemDescSize);
-                }
-                if (layoutSettings.nextItemDurationSize !== undefined) {
-                    setNextItemDurationSize(layoutSettings.nextItemDurationSize);
-                }
-                // Auto-scale options
-                if (layoutSettings.autoScaleCurrentDesc !== undefined) {
-                    setAutoScaleCurrentDesc(layoutSettings.autoScaleCurrentDesc);
-                }
-                if (layoutSettings.autoScaleTimer !== undefined) {
-                    setAutoScaleTimer(layoutSettings.autoScaleTimer);
-                }
+                if (layoutSettings.fontSizeCurrentTitle !== undefined) setFontSizeCurrentTitle(layoutSettings.fontSizeCurrentTitle);
+                if (layoutSettings.fontSizeCurrentDesc !== undefined) setFontSizeCurrentDesc(layoutSettings.fontSizeCurrentDesc);
+                if (layoutSettings.fontSizeTimer !== undefined) setFontSizeTimer(layoutSettings.fontSizeTimer);
+                if (layoutSettings.fontSizeNextTitle !== undefined) setFontSizeNextTitle(layoutSettings.fontSizeNextTitle);
+                if (layoutSettings.fontSizeNextDesc !== undefined) setFontSizeNextDesc(layoutSettings.fontSizeNextDesc);
+                if (layoutSettings.fontSizeNextDuration !== undefined) setFontSizeNextDuration(layoutSettings.fontSizeNextDuration);
                 return; // Skip localStorage loading
             }
         }
@@ -355,16 +350,14 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
         setShowCurrentItemDescription(true);
         setShowCountdown(true);
         setShowNextItemDuration(true);
+
         // Reset font sizes
-        setCurrentItemTitleSize(4);
-        setCurrentItemDescSize(2);
-        setTimerSize(6);
-        setNextItemTitleSize(2.5);
-        setNextItemDescSize(1.25);
-        setNextItemDurationSize(1.25);
-        // Reset auto-scale
-        setAutoScaleCurrentDesc(false);
-        setAutoScaleTimer(false);
+        setFontSizeCurrentTitle(4);
+        setFontSizeCurrentDesc(2);
+        setFontSizeTimer(6);
+        setFontSizeNextTitle(2.5);
+        setFontSizeNextDesc(1.25);
+        setFontSizeNextDuration(1.25);
     };
 
     // Handle dragging to resize sections
@@ -486,7 +479,25 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                             }}
                             title="Enter fullscreen"
                         >
-                            ⛶
+                            <Maximize size={24} />
+                        </button>
+                        <button
+                            onClick={toggleTimerOnly}
+                            style={{
+                                background: 'rgba(255, 255, 255, 0.1)',
+                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                borderRadius: '8px',
+                                padding: '0.5rem 1rem',
+                                color: 'white',
+                                cursor: 'pointer',
+                                fontSize: '1.5rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.5rem'
+                            }}
+                            title="Timer only mode"
+                        >
+                            <Timer size={24} />
                         </button>
                         <button
                             onClick={() => setShowNextItem(!showNextItem)}
@@ -504,7 +515,7 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                             }}
                             title="Toggle next item"
                         >
-                            {showNextItem ? '⬇️' : '⬆️'}
+                            {showNextItem ? <ArrowDown size={24} /> : <ArrowUp size={24} />}
                         </button>
                         <button
                             onClick={() => setShowSidebar(!showSidebar)}
@@ -522,7 +533,7 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                             }}
                             title="Toggle upcoming items"
                         >
-                            📋
+                            <List size={24} />
                         </button>
                         <button
                             onClick={() => setShowSettings(!showSettings)}
@@ -540,573 +551,655 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                             }}
                             title="Display settings"
                         >
-                            ⚙️
+                            <Settings size={24} />
                         </button>
                     </div>
                 </header>
             )}
 
-            {isFullscreen && (
-                <button
-                    onClick={toggleFullscreen}
-                    style={{
-                        position: 'fixed',
-                        top: '1rem',
-                        right: '1rem',
-                        background: 'rgba(255, 255, 255, 0.1)',
-                        border: '1px solid rgba(255, 255, 255, 0.2)',
-                        borderRadius: '8px',
-                        padding: '0.5rem 1rem',
-                        color: 'white',
-                        cursor: 'pointer',
-                        fontSize: '1.5rem',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.5rem',
-                        zIndex: 1000
-                    }}
-                    title="Exit fullscreen"
-                >
-                    ✕
-                </button>
-            )}
-
-            <main style={{ flex: 1, display: 'flex', gap: '2rem', overflow: 'hidden' }}>
-                {/* Main content area */}
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 0, minWidth: 0 }}>
-                    {/* Current Item - Dynamic height */}
-                    <section style={{
-                        flex: showNextItem ? `0 0 ${currentItemHeight}%` : '1 1 auto',
-                        backgroundColor: '#1e1e1e',
-                        borderRadius: '16px',
-                        padding: '2rem',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'flex-start',
-                        alignItems: 'center',
-                        border: '2px solid var(--primary)',
-                        overflow: 'auto'
-                    }}>
-                        <h2 style={{ color: 'var(--primary)', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '2px', fontSize: '1.2rem' }}>Current Item</h2>
-                        {currentItem ? (
-                            <>
-                                <div style={{ fontSize: `${currentItemTitleSize}rem`, fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2, wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{currentItem.title}</div>
-                                {showCurrentItemDescription && (
-                                    <div style={{ fontSize: `${currentItemDescSize}rem`, opacity: 0.7, marginTop: '1rem', textAlign: 'center', wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{currentItem.description}</div>
-                                )}
-                                {showCountdown && (
-                                    <>
-                                        <div style={{ marginTop: '3rem', fontSize: `${timerSize}rem`, fontWeight: 'bold', fontFamily: 'monospace', color: timerColor }}>
-                                            {timerDisplay}
-                                        </div>
-                                        <div style={{ opacity: 0.5, fontSize: '1.2rem' }}>{timerLabel}</div>
-                                    </>
-                                )}
-                                {renderTechnicalInfo(currentItem)}
-                            </>
-                        ) : (
-                            <div style={{ fontSize: '2rem', opacity: 0.5 }}>No item in progress</div>
-                        )}
-                    </section>
-
-                    {/* Draggable divider */}
-                    {showNextItem && (
-                        <div
-                            onMouseDown={handleMouseDown}
-                            style={{
-                                height: '8px',
-                                cursor: 'ns-resize',
-                                backgroundColor: isDragging ? 'var(--primary)' : 'rgba(255, 255, 255, 0.1)',
-                                transition: isDragging ? 'none' : 'background-color 0.2s',
-                                position: 'relative',
-                                zIndex: 10,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center'
-                            }}
-                        >
-                            <div style={{
-                                width: '40px',
-                                height: '4px',
-                                borderRadius: '2px',
-                                backgroundColor: 'rgba(255, 255, 255, 0.3)'
-                            }} />
-                        </div>
-                    )}
-
-                    {/* Next Item - Dynamic height */}
-                    {showNextItem && (
-                        <section style={{
-                            flex: `0 0 calc(${100 - currentItemHeight}% - 8px)`,
-                            backgroundColor: '#121212',
-                            borderRadius: '16px',
-                            padding: '1.5rem',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            justifyContent: 'flex-start',
-                            alignItems: 'center',
-                            border: '1px solid #333',
-                            overflow: 'auto'
-                        }}>
-                            <h2 style={{ color: 'var(--secondary)', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '2px', fontSize: '1rem' }}>Next Item</h2>
-                            {nextItem ? (
-                                <>
-                                    <div style={{ fontSize: `${nextItemTitleSize}rem`, fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2, wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{nextItem.title}</div>
-                                    {showNextItemDescription && (
-                                        <div style={{ fontSize: `${nextItemDescSize}rem`, opacity: 0.7, marginTop: '0.75rem', textAlign: 'center', wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{nextItem.description}</div>
-                                    )}
-                                    {showNextItemDuration && (
-                                        <div style={{ marginTop: '1.5rem', fontSize: `${nextItemDurationSize}rem`, opacity: 0.5 }}>
-                                            Duration: {Math.floor(nextItem.duration / 60)}:{(nextItem.duration % 60).toString().padStart(2, '0')}
-                                        </div>
-                                    )}
-                                    {renderTechnicalInfo(nextItem)}
-                                </>
-                            ) : (
-                                <div style={{ fontSize: '1.5rem', opacity: 0.5 }}>End of Service</div>
-                            )}
-                        </section>
-                    )}
-                </div>
-
-                {/* Right Sidebar - Upcoming Items */}
-                {showSidebar && (
-                    <aside style={{
-                        width: '350px',
-                        backgroundColor: '#1a1a1a',
-                        borderRadius: '16px',
-                        padding: '1.5rem',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        border: '1px solid rgba(255, 255, 255, 0.1)',
-                        overflow: 'hidden'
-                    }}>
-                        <h2 style={{
-                            color: 'var(--primary)',
-                            marginBottom: '1.5rem',
-                            textTransform: 'uppercase',
-                            letterSpacing: '2px',
-                            fontSize: '1rem',
-                            borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-                            paddingBottom: '0.75rem'
-                        }}>
-                            Upcoming Items
-                        </h2>
-                        <div style={{
-                            flex: 1,
-                            overflowY: 'auto',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '0.75rem'
-                        }}>
-                            {(() => {
-                                // Calculate upcoming items with their start times
-                                const upcomingItems: Array<Item & { calculatedStartTime: Date }> = [];
-                                let accumulatedTime = service?.started_at ? new Date(service.started_at) : new Date(service.start_time);
-
-                                // Find the index of the current item
-                                const currentIndex = service?.active_item_id
-                                    ? items.findIndex(i => i.id === service.active_item_id)
-                                    : -1;
-
-                                // Start from the item after current (or from the beginning if no current item)
-                                const startIndex = currentIndex >= 0 ? currentIndex + 1 : 0;
-
-                                // If there's a current item, start time calculation from its end
-                                if (currentIndex >= 0 && service?.started_at) {
-                                    const current = items[currentIndex];
-                                    accumulatedTime = new Date(new Date(service.started_at).getTime() + current.duration * 1000);
-                                }
-
-                                for (let i = startIndex; i < items.length; i++) {
-                                    const item = items[i];
-                                    upcomingItems.push({
-                                        ...item,
-                                        calculatedStartTime: new Date(accumulatedTime)
-                                    });
-                                    accumulatedTime = new Date(accumulatedTime.getTime() + item.duration * 1000);
-                                }
-
-                                if (upcomingItems.length === 0) {
-                                    return (
-                                        <div style={{
-                                            opacity: 0.5,
-                                            textAlign: 'center',
-                                            padding: '2rem 0',
-                                            fontSize: '0.9rem'
-                                        }}>
-                                            No upcoming items
-                                        </div>
-                                    );
-                                }
-
-                                return upcomingItems.map((item, index) => (
-                                    <div
-                                        key={item.id}
-                                        style={{
-                                            backgroundColor: 'rgba(255, 255, 255, 0.03)',
-                                            borderRadius: '8px',
-                                            padding: '0.75rem',
-                                            border: '1px solid rgba(255, 255, 255, 0.05)',
-                                            transition: 'all 0.2s ease',
-                                            cursor: 'default'
-                                        }}
-                                        onMouseEnter={(e) => {
-                                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
-                                            e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.15)';
-                                        }}
-                                        onMouseLeave={(e) => {
-                                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.03)';
-                                            e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.05)';
-                                        }}
-                                    >
-                                        <div style={{
-                                            fontSize: '0.75rem',
-                                            opacity: 0.5,
-                                            marginBottom: '0.25rem',
-                                            fontFamily: 'monospace'
-                                        }}>
-                                            {item.calculatedStartTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                        </div>
-                                        <div style={{
-                                            fontSize: '0.95rem',
-                                            fontWeight: '500',
-                                            lineHeight: 1.3,
-                                            marginBottom: '0.25rem'
-                                        }}>
-                                            {item.title}
-                                        </div>
-                                        <div style={{
-                                            fontSize: '0.75rem',
-                                            opacity: 0.6,
-                                            fontFamily: 'monospace'
-                                        }}>
-                                            {Math.floor(item.duration / 60)}:{(item.duration % 60).toString().padStart(2, '0')}
-                                        </div>
-                                    </div>
-                                ));
-                            })()}
-                        </div>
-                    </aside>
-                )}
-            </main>
-
-            {/* Settings Panel */}
-            {showSettings && (
+            {isTimerOnly ? (
                 <div style={{
                     position: 'fixed',
                     top: 0,
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
-                    backdropFilter: 'blur(10px)',
+                    backgroundColor: '#000',
                     display: 'flex',
+                    flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    zIndex: 1000
-                }} onClick={() => setShowSettings(false)}>
-                    <div style={{
-                        backgroundColor: '#1e1e1e',
-                        borderRadius: '16px',
-                        padding: '2rem',
-                        border: '2px solid var(--primary)',
-                        minWidth: '500px',
-                        maxWidth: '90vw',
-                        maxHeight: '85vh',
-                        display: 'flex',
-                        flexDirection: 'column'
-                    }} onClick={(e) => e.stopPropagation()}>
-                        <h2 style={{ marginBottom: '1.5rem', color: 'var(--primary)' }}>Display Settings</h2>
-                        <div style={{ flex: 1, overflowY: 'auto', paddingRight: '0.5rem' }}>
-                            <div style={{ marginBottom: '1.5rem' }}>
-                                <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Select which technical columns to display:</p>
-                                {[
-                                    { key: 'audio' as const, label: 'Audio' },
-                                    { key: 'video' as const, label: 'Video' },
-                                    { key: 'presenting' as const, label: 'Presenting' },
-                                    { key: 'lighting' as const, label: 'Lighting' }
-                                ].map(({ key, label }) => (
-                                    <label key={key} style={{
+                    zIndex: 2000
+                }}>
+                    <button
+                        onClick={toggleTimerOnly}
+                        style={{
+                            position: 'fixed',
+                            top: '1rem',
+                            right: '1rem',
+                            background: 'rgba(255, 255, 255, 0.1)',
+                            border: '1px solid rgba(255, 255, 255, 0.2)',
+                            borderRadius: '8px',
+                            padding: '0.5rem 1rem',
+                            color: 'white',
+                            cursor: 'pointer',
+                            fontSize: '1.5rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.5rem',
+                            zIndex: 2001
+                        }}
+                        title="Exit timer only mode"
+                    >
+                        <X size={24} />
+                    </button>
+                    {currentItem && showCountdown ? (
+                        <>
+                            <div style={{
+                                fontSize: '25vw',
+                                fontWeight: 'bold',
+                                fontFamily: 'monospace',
+                                color: timerColor,
+                                lineHeight: 1
+                            }}>
+                                {timerDisplay}
+                            </div>
+                            <div style={{
+                                opacity: 0.5,
+                                fontSize: '3vw',
+                                marginTop: '2rem'
+                            }}>
+                                {timerLabel}
+                            </div>
+                        </>
+                    ) : (
+                        <div style={{ fontSize: '5vw', opacity: 0.5 }}>No active timer</div>
+                    )}
+                </div>
+            ) : (
+                <>
+                    {isFullscreen && (
+                        <button
+                            onClick={toggleFullscreen}
+                            style={{
+                                position: 'fixed',
+                                top: '1rem',
+                                right: '1rem',
+                                background: 'rgba(255, 255, 255, 0.1)',
+                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                borderRadius: '8px',
+                                padding: '0.5rem 1rem',
+                                color: 'white',
+                                cursor: 'pointer',
+                                fontSize: '1.5rem',
+                                alignItems: 'center',
+                                gap: '0.5rem',
+                                zIndex: 1000
+                            }}
+                            title="Exit fullscreen"
+                        >
+                            <X size={24} />
+                        </button>
+                    )}
+
+                    <main style={{ flex: 1, display: 'flex', gap: '2rem', overflow: 'hidden' }}>
+                        {/* Main content area */}
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 0, minWidth: 0 }}>
+                            {/* Current Item - Dynamic height */}
+                            <section style={{
+                                flex: showNextItem ? `0 0 ${currentItemHeight}%` : '1 1 auto',
+                                backgroundColor: '#1e1e1e',
+                                borderRadius: '16px',
+                                padding: '2rem',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                justifyContent: 'flex-start',
+                                alignItems: 'center',
+                                border: '2px solid var(--primary)',
+                                overflow: 'auto'
+                            }}>
+                                <h2 style={{ color: 'var(--primary)', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '2px', fontSize: '1.2rem' }}>Current Item</h2>
+                                {currentItem ? (
+                                    <>
+                                        <div style={{ fontSize: `${fontSizeCurrentTitle}rem`, fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2, wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{currentItem.title}</div>
+                                        {showCurrentItemDescription && (
+                                            <div style={{ fontSize: `${fontSizeCurrentDesc}rem`, opacity: 0.7, marginTop: '1rem', textAlign: 'center', wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{currentItem.description}</div>
+                                        )}
+                                        {showCountdown && (
+                                            <>
+                                                <div style={{ marginTop: '3rem', fontSize: `${fontSizeTimer}rem`, fontWeight: 'bold', fontFamily: 'monospace', color: timerColor }}>
+                                                    {timerDisplay}
+                                                </div>
+                                                <div style={{ opacity: 0.5, fontSize: '1.2rem' }}>{timerLabel}</div>
+                                            </>
+                                        )}
+                                        {renderTechnicalInfo(currentItem)}
+                                    </>
+                                ) : (
+                                    <div style={{ fontSize: '2rem', opacity: 0.5 }}>No item in progress</div>
+                                )}
+                            </section>
+
+                            {/* Draggable divider */}
+                            {showNextItem && (
+                                <div
+                                    onMouseDown={handleMouseDown}
+                                    style={{
+                                        height: '8px',
+                                        cursor: 'ns-resize',
+                                        backgroundColor: isDragging ? 'var(--primary)' : 'rgba(255, 255, 255, 0.1)',
+                                        transition: isDragging ? 'none' : 'background-color 0.2s',
+                                        position: 'relative',
+                                        zIndex: 10,
                                         display: 'flex',
                                         alignItems: 'center',
-                                        gap: '0.75rem',
-                                        padding: '0.75rem',
-                                        cursor: 'pointer',
-                                        borderRadius: '8px',
-                                        marginBottom: '0.5rem',
-                                        backgroundColor: visibleColumns[key] ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
-                                    }}>
-                                        <input
-                                            type="checkbox"
-                                            checked={visibleColumns[key]}
-                                            onChange={(e) => setVisibleColumns(prev => ({ ...prev, [key]: e.target.checked }))}
-                                            style={{ width: '20px', height: '20px', cursor: 'pointer' }}
-                                        />
-                                        <span style={{ fontSize: '1.1rem' }}>{label}</span>
-                                    </label>
-                                ))}
-                            </div>
-                            <div style={{ marginBottom: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
-                                <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Current item display options:</p>
-                                <label style={{
+                                        justifyContent: 'center'
+                                    }}
+                                >
+                                    <div style={{
+                                        width: '40px',
+                                        height: '4px',
+                                        borderRadius: '2px',
+                                        backgroundColor: 'rgba(255, 255, 255, 0.3)'
+                                    }} />
+                                </div>
+                            )}
+
+                            {/* Next Item - Dynamic height */}
+                            {showNextItem && (
+                                <section style={{
+                                    flex: `0 0 calc(${100 - currentItemHeight}% - 8px)`,
+                                    backgroundColor: '#121212',
+                                    borderRadius: '16px',
+                                    padding: '1.5rem',
                                     display: 'flex',
+                                    flexDirection: 'column',
+                                    justifyContent: 'flex-start',
                                     alignItems: 'center',
-                                    gap: '0.75rem',
-                                    padding: '0.75rem',
-                                    cursor: 'pointer',
-                                    borderRadius: '8px',
-                                    marginBottom: '0.5rem',
-                                    backgroundColor: showCurrentItemDescription ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                    border: '1px solid #333',
+                                    overflow: 'auto'
                                 }}>
-                                    <input
-                                        type="checkbox"
-                                        checked={showCurrentItemDescription}
-                                        onChange={(e) => setShowCurrentItemDescription(e.target.checked)}
-                                        style={{ width: '20px', height: '20px', cursor: 'pointer' }}
-                                    />
-                                    <span style={{ fontSize: '1.1rem' }}>Show current item description</span>
-                                </label>
-                                <label style={{
+                                    <h2 style={{ color: 'var(--secondary)', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '2px', fontSize: '1rem' }}>Next Item</h2>
+                                    {nextItem ? (
+                                        <>
+                                            <div style={{ fontSize: `${fontSizeNextTitle}rem`, fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2, wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{nextItem.title}</div>
+                                            {showNextItemDescription && (
+                                                <div style={{ fontSize: `${fontSizeNextDesc}rem`, opacity: 0.7, marginTop: '0.75rem', textAlign: 'center', wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{nextItem.description}</div>
+                                            )}
+                                            {showNextItemDuration && (
+                                                <div style={{ marginTop: '1.5rem', fontSize: `${fontSizeNextDuration}rem`, opacity: 0.5 }}>
+                                                    Duration: {Math.floor(nextItem.duration / 60)}:{(nextItem.duration % 60).toString().padStart(2, '0')}
+                                                </div>
+                                            )}
+                                            {renderTechnicalInfo(nextItem)}
+                                        </>
+                                    ) : (
+                                        <div style={{ fontSize: '1.5rem', opacity: 0.5 }}>End of Service</div>
+                                    )}
+                                </section>
+                            )}
+                        </div>
+
+                        {/* Right Sidebar - Upcoming Items */}
+                        {showSidebar && (
+                            <aside style={{
+                                width: '350px',
+                                backgroundColor: '#1a1a1a',
+                                borderRadius: '16px',
+                                padding: '1.5rem',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                border: '1px solid rgba(255, 255, 255, 0.1)',
+                                overflow: 'hidden'
+                            }}>
+                                <h2 style={{
+                                    color: 'var(--primary)',
+                                    marginBottom: '1.5rem',
+                                    textTransform: 'uppercase',
+                                    letterSpacing: '2px',
+                                    fontSize: '1rem',
+                                    borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+                                    paddingBottom: '0.75rem'
+                                }}>
+                                    Upcoming Items
+                                </h2>
+                                <div style={{
+                                    flex: 1,
+                                    overflowY: 'auto',
                                     display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '0.75rem',
-                                    padding: '0.75rem',
-                                    cursor: 'pointer',
-                                    borderRadius: '8px',
-                                    backgroundColor: showCountdown ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                    flexDirection: 'column',
+                                    gap: '0.75rem'
                                 }}>
-                                    <input
-                                        type="checkbox"
-                                        checked={showCountdown}
-                                        onChange={(e) => setShowCountdown(e.target.checked)}
-                                        style={{ width: '20px', height: '20px', cursor: 'pointer' }}
-                                    />
-                                    <span style={{ fontSize: '1.1rem' }}>Show countdown timer</span>
-                                </label>
-                            </div>
-                            <div style={{ marginBottom: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
-                                <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Next item display options:</p>
-                                <label style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '0.75rem',
-                                    padding: '0.75rem',
-                                    cursor: 'pointer',
-                                    borderRadius: '8px',
-                                    marginBottom: '0.5rem',
-                                    backgroundColor: showNextItemDescription ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
-                                }}>
-                                    <input
-                                        type="checkbox"
-                                        checked={showNextItemDescription}
-                                        onChange={(e) => setShowNextItemDescription(e.target.checked)}
-                                        style={{ width: '20px', height: '20px', cursor: 'pointer' }}
-                                    />
-                                    <span style={{ fontSize: '1.1rem' }}>Show next item description</span>
-                                </label>
-                                <label style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '0.75rem',
-                                    padding: '0.75rem',
-                                    cursor: 'pointer',
-                                    borderRadius: '8px',
-                                    backgroundColor: showNextItemDuration ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
-                                }}>
-                                    <input
-                                        type="checkbox"
-                                        checked={showNextItemDuration}
-                                        onChange={(e) => setShowNextItemDuration(e.target.checked)}
-                                        style={{ width: '20px', height: '20px', cursor: 'pointer' }}
-                                    />
-                                    <span style={{ fontSize: '1.1rem' }}>Show next item duration</span>
-                                </label>
-                            </div>
+                                    {(() => {
+                                        // Calculate upcoming items with their start times
+                                        const upcomingItems: Array<Item & { calculatedStartTime: Date }> = [];
+                                        let accumulatedTime = service?.started_at ? new Date(service.started_at) : new Date(service.start_time);
 
-                            {/* Font Size Controls */}
-                            <div style={{ marginBottom: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
-                                <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Font Sizes (rem):</p>
+                                        // Find the index of the current item
+                                        const currentIndex = service?.active_item_id
+                                            ? items.findIndex(i => i.id === service.active_item_id)
+                                            : -1;
 
-                                {/* Current Item Title */}
-                                <div style={{ marginBottom: '1rem' }}>
-                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
-                                        Current Item Title: {currentItemTitleSize}rem
-                                    </label>
-                                    <input
-                                        type="range"
-                                        min="1"
-                                        max="10"
-                                        step="0.1"
-                                        value={currentItemTitleSize}
-                                        onChange={(e) => setCurrentItemTitleSize(parseFloat(e.target.value))}
-                                        style={{ width: '100%' }}
-                                    />
+                                        // Start from the item after current (or from the beginning if no current item)
+                                        const startIndex = currentIndex >= 0 ? currentIndex + 1 : 0;
+
+                                        // If there's a current item, start time calculation from its end
+                                        if (currentIndex >= 0 && service?.started_at) {
+                                            const current = items[currentIndex];
+                                            accumulatedTime = new Date(new Date(service.started_at).getTime() + current.duration * 1000);
+                                        }
+
+                                        for (let i = startIndex; i < items.length; i++) {
+                                            const item = items[i];
+                                            upcomingItems.push({
+                                                ...item,
+                                                calculatedStartTime: new Date(accumulatedTime)
+                                            });
+                                            accumulatedTime = new Date(accumulatedTime.getTime() + item.duration * 1000);
+                                        }
+
+                                        if (upcomingItems.length === 0) {
+                                            return (
+                                                <div style={{
+                                                    opacity: 0.5,
+                                                    textAlign: 'center',
+                                                    padding: '2rem 0',
+                                                    fontSize: '0.9rem'
+                                                }}>
+                                                    No upcoming items
+                                                </div>
+                                            );
+                                        }
+
+                                        return upcomingItems.map((item, index) => (
+                                            <div
+                                                key={item.id}
+                                                style={{
+                                                    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+                                                    borderRadius: '8px',
+                                                    padding: '0.75rem',
+                                                    border: '1px solid rgba(255, 255, 255, 0.05)',
+                                                    transition: 'all 0.2s ease',
+                                                    cursor: 'default'
+                                                }}
+                                                onMouseEnter={(e) => {
+                                                    e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+                                                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.15)';
+                                                }}
+                                                onMouseLeave={(e) => {
+                                                    e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.03)';
+                                                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.05)';
+                                                }}
+                                            >
+                                                <div style={{
+                                                    fontSize: '0.75rem',
+                                                    opacity: 0.5,
+                                                    marginBottom: '0.25rem',
+                                                    fontFamily: 'monospace'
+                                                }}>
+                                                    {item.calculatedStartTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                </div>
+                                                <div style={{
+                                                    fontSize: '0.95rem',
+                                                    fontWeight: '500',
+                                                    lineHeight: 1.3,
+                                                    marginBottom: '0.25rem'
+                                                }}>
+                                                    {item.title}
+                                                </div>
+                                                <div style={{
+                                                    fontSize: '0.75rem',
+                                                    opacity: 0.6,
+                                                    fontFamily: 'monospace'
+                                                }}>
+                                                    {Math.floor(item.duration / 60)}:{(item.duration % 60).toString().padStart(2, '0')}
+                                                </div>
+                                            </div>
+                                        ));
+                                    })()}
                                 </div>
+                            </aside>
+                        )}
+                    </main>
+                </>
+            )
+            }
 
-                                {/* Current Item Description */}
-                                <div style={{ marginBottom: '1rem' }}>
-                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
-                                        Current Item Description: {currentItemDescSize}rem
-                                    </label>
-                                    <input
-                                        type="range"
-                                        min="0.5"
-                                        max="5"
-                                        step="0.1"
-                                        value={currentItemDescSize}
-                                        onChange={(e) => setCurrentItemDescSize(parseFloat(e.target.value))}
-                                        style={{ width: '100%' }}
-                                    />
-                                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem', fontSize: '0.85rem' }}>
-                                        <input
-                                            type="checkbox"
-                                            checked={autoScaleCurrentDesc}
-                                            onChange={(e) => setAutoScaleCurrentDesc(e.target.checked)}
-                                        />
-                                        Auto-scale to fit
-                                    </label>
-                                </div>
+            {/* Settings Panel */}
+            {
+                showSettings && (
+                    <div style={{
+                        position: 'fixed',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                        backdropFilter: 'blur(10px)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        zIndex: 1000
+                    }} onClick={() => setShowSettings(false)}>
+                        <div style={{
+                            backgroundColor: '#1e1e1e',
+                            borderRadius: '16px',
+                            padding: '2rem',
+                            border: '2px solid var(--primary)',
+                            width: '500px',
+                            maxWidth: '90vw',
+                            maxHeight: '90vh',
+                            display: 'flex',
+                            flexDirection: 'column'
+                        }} onClick={(e) => e.stopPropagation()}>
+                            <h2 style={{ marginBottom: '1.5rem', color: 'var(--primary)' }}>Display Settings</h2>
 
-                                {/* Timer */}
-                                <div style={{ marginBottom: '1rem' }}>
-                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
-                                        Timer: {timerSize}rem
-                                    </label>
-                                    <input
-                                        type="range"
-                                        min="2"
-                                        max="15"
-                                        step="0.1"
-                                        value={timerSize}
-                                        onChange={(e) => setTimerSize(parseFloat(e.target.value))}
-                                        style={{ width: '100%' }}
-                                    />
-                                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem', fontSize: '0.85rem' }}>
-                                        <input
-                                            type="checkbox"
-                                            checked={autoScaleTimer}
-                                            onChange={(e) => setAutoScaleTimer(e.target.checked)}
-                                        />
-                                        Auto-scale to fit
-                                    </label>
-                                </div>
-
-                                {/* Next Item Title */}
-                                <div style={{ marginBottom: '1rem' }}>
-                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
-                                        Next Item Title: {nextItemTitleSize}rem
-                                    </label>
-                                    <input
-                                        type="range"
-                                        min="0.5"
-                                        max="5"
-                                        step="0.1"
-                                        value={nextItemTitleSize}
-                                        onChange={(e) => setNextItemTitleSize(parseFloat(e.target.value))}
-                                        style={{ width: '100%' }}
-                                    />
-                                </div>
-
-                                {/* Next Item Description */}
-                                <div style={{ marginBottom: '1rem' }}>
-                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
-                                        Next Item Description: {nextItemDescSize}rem
-                                    </label>
-                                    <input
-                                        type="range"
-                                        min="0.5"
-                                        max="3"
-                                        step="0.1"
-                                        value={nextItemDescSize}
-                                        onChange={(e) => setNextItemDescSize(parseFloat(e.target.value))}
-                                        style={{ width: '100%' }}
-                                    />
-                                </div>
-
-                                {/* Next Item Duration */}
-                                <div style={{ marginBottom: '1rem' }}>
-                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
-                                        Next Item Duration: {nextItemDurationSize}rem
-                                    </label>
-                                    <input
-                                        type="range"
-                                        min="0.5"
-                                        max="3"
-                                        step="0.1"
-                                        value={nextItemDurationSize}
-                                        onChange={(e) => setNextItemDurationSize(parseFloat(e.target.value))}
-                                        style={{ width: '100%' }}
-                                    />
-                                </div>
-                            </div>
-
-                            <div style={{ marginBottom: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
-                                <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Share your layout:</p>
+                            {/* Tabs */}
+                            <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', borderBottom: '1px solid rgba(255, 255, 255, 0.1)' }}>
                                 <button
-                                    onClick={copyLayoutUrl}
+                                    onClick={() => setActiveTab('visibility')}
                                     style={{
-                                        width: '100%',
+                                        padding: '0.5rem 1rem',
+                                        background: 'transparent',
+                                        border: 'none',
+                                        borderBottom: activeTab === 'visibility' ? '2px solid var(--primary)' : '2px solid transparent',
+                                        color: activeTab === 'visibility' ? 'var(--primary)' : 'white',
+                                        cursor: 'pointer',
+                                        fontSize: '1rem',
+                                        opacity: activeTab === 'visibility' ? 1 : 0.7
+                                    }}
+                                >
+                                    Visibility
+                                </button>
+                                <button
+                                    onClick={() => setActiveTab('fonts')}
+                                    style={{
+                                        padding: '0.5rem 1rem',
+                                        background: 'transparent',
+                                        border: 'none',
+                                        borderBottom: activeTab === 'fonts' ? '2px solid var(--primary)' : '2px solid transparent',
+                                        color: activeTab === 'fonts' ? 'var(--primary)' : 'white',
+                                        cursor: 'pointer',
+                                        fontSize: '1rem',
+                                        opacity: activeTab === 'fonts' ? 1 : 0.7
+                                    }}
+                                >
+                                    Font Sizes
+                                </button>
+                                <button
+                                    onClick={() => setActiveTab('share')}
+                                    style={{
+                                        padding: '0.5rem 1rem',
+                                        background: 'transparent',
+                                        border: 'none',
+                                        borderBottom: activeTab === 'share' ? '2px solid var(--primary)' : '2px solid transparent',
+                                        color: activeTab === 'share' ? 'var(--primary)' : 'white',
+                                        cursor: 'pointer',
+                                        fontSize: '1rem',
+                                        opacity: activeTab === 'share' ? 1 : 0.7
+                                    }}
+                                >
+                                    Share
+                                </button>
+                            </div>
+
+                            <div style={{ overflowY: 'auto', flex: 1, paddingRight: '0.5rem' }}>
+                                {activeTab === 'visibility' && (
+                                    <>
+                                        <div style={{ marginBottom: '1.5rem' }}>
+                                            <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Select which technical columns to display:</p>
+                                            {[
+                                                { key: 'audio' as const, label: 'Audio' },
+                                                { key: 'video' as const, label: 'Video' },
+                                                { key: 'presenting' as const, label: 'Presenting' },
+                                                { key: 'lighting' as const, label: 'Lighting' }
+                                            ].map(({ key, label }) => (
+                                                <label key={key} style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: '0.75rem',
+                                                    padding: '0.75rem',
+                                                    cursor: 'pointer',
+                                                    borderRadius: '8px',
+                                                    marginBottom: '0.5rem',
+                                                    backgroundColor: visibleColumns[key] ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                                }}>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={visibleColumns[key]}
+                                                        onChange={(e) => setVisibleColumns(prev => ({ ...prev, [key]: e.target.checked }))}
+                                                        style={{ width: '20px', height: '20px', cursor: 'pointer' }}
+                                                    />
+                                                    <span style={{ fontSize: '1.1rem' }}>{label}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                        <div style={{ marginBottom: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
+                                            <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Current item display options:</p>
+                                            <label style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '0.75rem',
+                                                padding: '0.75rem',
+                                                cursor: 'pointer',
+                                                borderRadius: '8px',
+                                                marginBottom: '0.5rem',
+                                                backgroundColor: showCurrentItemDescription ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                            }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={showCurrentItemDescription}
+                                                    onChange={(e) => setShowCurrentItemDescription(e.target.checked)}
+                                                    style={{ width: '20px', height: '20px', cursor: 'pointer' }}
+                                                />
+                                                <span style={{ fontSize: '1.1rem' }}>Show current item description</span>
+                                            </label>
+                                            <label style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '0.75rem',
+                                                padding: '0.75rem',
+                                                cursor: 'pointer',
+                                                borderRadius: '8px',
+                                                backgroundColor: showCountdown ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                            }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={showCountdown}
+                                                    onChange={(e) => setShowCountdown(e.target.checked)}
+                                                    style={{ width: '20px', height: '20px', cursor: 'pointer' }}
+                                                />
+                                                <span style={{ fontSize: '1.1rem' }}>Show countdown timer</span>
+                                            </label>
+                                        </div>
+                                        <div style={{ marginBottom: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
+                                            <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Next item display options:</p>
+                                            <label style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '0.75rem',
+                                                padding: '0.75rem',
+                                                cursor: 'pointer',
+                                                borderRadius: '8px',
+                                                marginBottom: '0.5rem',
+                                                backgroundColor: showNextItemDescription ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                            }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={showNextItemDescription}
+                                                    onChange={(e) => setShowNextItemDescription(e.target.checked)}
+                                                    style={{ width: '20px', height: '20px', cursor: 'pointer' }}
+                                                />
+                                                <span style={{ fontSize: '1.1rem' }}>Show next item description</span>
+                                            </label>
+                                            <label style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '0.75rem',
+                                                padding: '0.75rem',
+                                                cursor: 'pointer',
+                                                borderRadius: '8px',
+                                                backgroundColor: showNextItemDuration ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                            }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={showNextItemDuration}
+                                                    onChange={(e) => setShowNextItemDuration(e.target.checked)}
+                                                    style={{ width: '20px', height: '20px', cursor: 'pointer' }}
+                                                />
+                                                <span style={{ fontSize: '1.1rem' }}>Show next item duration</span>
+                                            </label>
+                                        </div>
+                                    </>
+                                )}
+
+                                {activeTab === 'fonts' && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                                        <div>
+                                            <p style={{ opacity: 0.7, marginBottom: '1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.5rem' }}>Current Item</p>
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                                <div>
+                                                    <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Title Size ({fontSizeCurrentTitle}rem)</label>
+                                                    <input
+                                                        type="range" min="1" max="8" step="0.1"
+                                                        value={fontSizeCurrentTitle}
+                                                        onChange={(e) => setFontSizeCurrentTitle(parseFloat(e.target.value))}
+                                                        style={{ width: '100%' }}
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Description Size ({fontSizeCurrentDesc}rem)</label>
+                                                    <input
+                                                        type="range" min="0.5" max="5" step="0.1"
+                                                        value={fontSizeCurrentDesc}
+                                                        onChange={(e) => setFontSizeCurrentDesc(parseFloat(e.target.value))}
+                                                        style={{ width: '100%' }}
+                                                    />
+                                                </div>
+                                                <div style={{ gridColumn: 'span 2' }}>
+                                                    <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Timer Size ({fontSizeTimer}rem)</label>
+                                                    <input
+                                                        type="range" min="2" max="12" step="0.1"
+                                                        value={fontSizeTimer}
+                                                        onChange={(e) => setFontSizeTimer(parseFloat(e.target.value))}
+                                                        style={{ width: '100%' }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <p style={{ opacity: 0.7, marginBottom: '1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.5rem' }}>Next Item</p>
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                                <div>
+                                                    <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Title Size ({fontSizeNextTitle}rem)</label>
+                                                    <input
+                                                        type="range" min="1" max="6" step="0.1"
+                                                        value={fontSizeNextTitle}
+                                                        onChange={(e) => setFontSizeNextTitle(parseFloat(e.target.value))}
+                                                        style={{ width: '100%' }}
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Description Size ({fontSizeNextDesc}rem)</label>
+                                                    <input
+                                                        type="range" min="0.5" max="4" step="0.1"
+                                                        value={fontSizeNextDesc}
+                                                        onChange={(e) => setFontSizeNextDesc(parseFloat(e.target.value))}
+                                                        style={{ width: '100%' }}
+                                                    />
+                                                </div>
+                                                <div style={{ gridColumn: 'span 2' }}>
+                                                    <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Duration Size ({fontSizeNextDuration}rem)</label>
+                                                    <input
+                                                        type="range" min="0.5" max="4" step="0.1"
+                                                        value={fontSizeNextDuration}
+                                                        onChange={(e) => setFontSizeNextDuration(parseFloat(e.target.value))}
+                                                        style={{ width: '100%' }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {activeTab === 'share' && (
+                                    <div>
+                                        <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Share your layout:</p>
+                                        <button
+                                            onClick={copyLayoutUrl}
+                                            style={{
+                                                width: '100%',
+                                                padding: '0.75rem 1.5rem',
+                                                borderRadius: '8px',
+                                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                                backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                                                color: 'white',
+                                                cursor: 'pointer',
+                                                fontSize: '1rem',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: '0.5rem',
+                                                transition: 'all 0.2s'
+                                            }}
+                                            onMouseEnter={(e) => {
+                                                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+                                            }}
+                                            onMouseLeave={(e) => {
+                                                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+                                            }}
+                                        >
+
+                                            {showCopyNotification ? (
+                                                <>
+                                                    <Check size={16} /> Copied to clipboard!
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <LinkIcon size={16} /> Copy shareable link
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+                                <button
+                                    onClick={resetSettings}
+                                    style={{
                                         padding: '0.75rem 1.5rem',
                                         borderRadius: '8px',
                                         border: '1px solid rgba(255, 255, 255, 0.2)',
-                                        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                                        backgroundColor: 'transparent',
                                         color: 'white',
                                         cursor: 'pointer',
-                                        fontSize: '1rem',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        gap: '0.5rem',
-                                        transition: 'all 0.2s'
-                                    }}
-                                    onMouseEnter={(e) => {
-                                        e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
-                                    }}
-                                    onMouseLeave={(e) => {
-                                        e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+                                        fontSize: '1rem'
                                     }}
                                 >
-                                    {showCopyNotification ? '✓ Copied to clipboard!' : '🔗 Copy shareable link'}
+                                    Reset to Defaults
+                                </button>
+                                <button
+                                    onClick={() => setShowSettings(false)}
+                                    style={{
+                                        padding: '0.75rem 1.5rem',
+                                        borderRadius: '8px',
+                                        border: 'none',
+                                        backgroundColor: 'var(--primary)',
+                                        color: 'black',
+                                        cursor: 'pointer',
+                                        fontSize: '1rem',
+                                        fontWeight: 'bold'
+                                    }}
+                                >
+                                    Close
                                 </button>
                             </div>
                         </div>
-
-                        {/* Action buttons outside scrollable area */}
-                        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.2)' }}>
-                            <button
-                                onClick={resetSettings}
-                                style={{
-                                    padding: '0.75rem 1.5rem',
-                                    borderRadius: '8px',
-                                    border: '1px solid rgba(255, 255, 255, 0.2)',
-                                    backgroundColor: 'transparent',
-                                    color: 'white',
-                                    cursor: 'pointer',
-                                    fontSize: '1rem'
-                                }}
-                            >
-                                Reset to Defaults
-                            </button>
-                            <button
-                                onClick={() => setShowSettings(false)}
-                                style={{
-                                    padding: '0.75rem 1.5rem',
-                                    borderRadius: '8px',
-                                    border: 'none',
-                                    backgroundColor: 'var(--primary)',
-                                    color: 'black',
-                                    cursor: 'pointer',
-                                    fontSize: '1rem',
-                                    fontWeight: 'bold'
-                                }}
-                            >
-                                Close
-                            </button>
-                        </div>
                     </div>
-                </div>
-            )}
-        </div>
+                )
+            }
+        </div >
     );
 }
