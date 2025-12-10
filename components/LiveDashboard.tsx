@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import ServiceNavigation from './ServiceNavigation';
 
@@ -32,12 +33,37 @@ interface VisibleColumns {
     lighting: boolean;
 }
 
+interface LayoutSettings {
+    showSidebar: boolean;
+    showNextItem: boolean;
+    visibleColumns: VisibleColumns;
+    showNextItemDescription: boolean;
+    currentItemHeight: number;
+    showCurrentItemDescription: boolean;
+    showCountdown: boolean;
+    showNextItemDuration: boolean;
+    // Font sizes (in rem)
+    currentItemTitleSize: number;
+    currentItemDescSize: number;
+    timerSize: number;
+    nextItemTitleSize: number;
+    nextItemDescSize: number;
+    nextItemDurationSize: number;
+    // Auto-scale options
+    autoScaleCurrentDesc: boolean;
+    autoScaleTimer: boolean;
+}
+
 export default function LiveDashboard({ serviceId }: { serviceId: string }) {
+    const router = useRouter();
+    const searchParams = useSearchParams();
+
     const [service, setService] = useState<Service | null>(null);
     const [items, setItems] = useState<Item[]>([]);
     const [currentTime, setCurrentTime] = useState(new Date());
     const [loading, setLoading] = useState(true);
     const [showSettings, setShowSettings] = useState(false);
+    const [showCopyNotification, setShowCopyNotification] = useState(false);
     const [showSidebar, setShowSidebar] = useState(true);
     const [showNextItem, setShowNextItem] = useState(true);
     const [currentItemHeight, setCurrentItemHeight] = useState(60); // Percentage
@@ -48,9 +74,158 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
         presenting: true,
         lighting: true
     });
+    const [showNextItemDescription, setShowNextItemDescription] = useState(true);
+    const [showCurrentItemDescription, setShowCurrentItemDescription] = useState(true);
+    const [showCountdown, setShowCountdown] = useState(true);
+    const [showNextItemDuration, setShowNextItemDuration] = useState(true);
+    const [isFullscreen, setIsFullscreen] = useState(false);
 
-    // Load settings from localStorage on mount
+    // Font sizes (in rem)
+    const [currentItemTitleSize, setCurrentItemTitleSize] = useState(4);
+    const [currentItemDescSize, setCurrentItemDescSize] = useState(2);
+    const [timerSize, setTimerSize] = useState(6);
+    const [nextItemTitleSize, setNextItemTitleSize] = useState(2.5);
+    const [nextItemDescSize, setNextItemDescSize] = useState(1.25);
+    const [nextItemDurationSize, setNextItemDurationSize] = useState(1.25);
+
+    // Auto-scale options
+    const [autoScaleCurrentDesc, setAutoScaleCurrentDesc] = useState(false);
+    const [autoScaleTimer, setAutoScaleTimer] = useState(false);
+
+    // Helper functions for layout encoding/decoding
+    const encodeLayoutSettings = (): string => {
+        const settings: LayoutSettings = {
+            showSidebar,
+            showNextItem,
+            visibleColumns,
+            showNextItemDescription,
+            currentItemHeight,
+            showCurrentItemDescription,
+            showCountdown,
+            showNextItemDuration,
+            currentItemTitleSize,
+            currentItemDescSize,
+            timerSize,
+            nextItemTitleSize,
+            nextItemDescSize,
+            nextItemDurationSize,
+            autoScaleCurrentDesc,
+            autoScaleTimer
+        };
+        return btoa(JSON.stringify(settings));
+    };
+
+    const decodeLayoutSettings = (encoded: string): LayoutSettings | null => {
+        try {
+            return JSON.parse(atob(encoded));
+        } catch (e) {
+            console.error('Failed to decode layout settings', e);
+            return null;
+        }
+    };
+
+    const generateShareableUrl = (): string => {
+        const encoded = encodeLayoutSettings();
+        const url = new URL(window.location.href);
+        url.searchParams.set('layout', encoded);
+        return url.toString();
+    };
+
+    const copyLayoutUrl = async () => {
+        const url = generateShareableUrl();
+        try {
+            await navigator.clipboard.writeText(url);
+            setShowCopyNotification(true);
+            setTimeout(() => setShowCopyNotification(false), 2000);
+        } catch (e) {
+            console.error('Failed to copy URL', e);
+        }
+    };
+
+    const toggleFullscreen = async () => {
+        try {
+            if (!isFullscreen) {
+                // Enter fullscreen
+                await document.documentElement.requestFullscreen();
+                setIsFullscreen(true);
+            } else {
+                // Exit fullscreen
+                if (document.fullscreenElement) {
+                    await document.exitFullscreen();
+                }
+                setIsFullscreen(false);
+            }
+        } catch (e) {
+            console.error('Fullscreen error', e);
+        }
+    };
+
+    // Listen for fullscreen changes (e.g., user pressing ESC)
     useEffect(() => {
+        const handleFullscreenChange = () => {
+            setIsFullscreen(!!document.fullscreenElement);
+        };
+
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    }, []);
+
+    // Load settings from URL params or localStorage on mount
+    useEffect(() => {
+        // Check if there's a layout parameter in the URL
+        const layoutParam = searchParams.get('layout');
+
+        if (layoutParam) {
+            // URL parameter takes priority
+            const layoutSettings = decodeLayoutSettings(layoutParam);
+            if (layoutSettings) {
+                setShowSidebar(layoutSettings.showSidebar);
+                setShowNextItem(layoutSettings.showNextItem);
+                setVisibleColumns(layoutSettings.visibleColumns);
+                setShowNextItemDescription(layoutSettings.showNextItemDescription);
+                if (layoutSettings.currentItemHeight !== undefined) {
+                    setCurrentItemHeight(layoutSettings.currentItemHeight);
+                }
+                if (layoutSettings.showCurrentItemDescription !== undefined) {
+                    setShowCurrentItemDescription(layoutSettings.showCurrentItemDescription);
+                }
+                if (layoutSettings.showCountdown !== undefined) {
+                    setShowCountdown(layoutSettings.showCountdown);
+                }
+                if (layoutSettings.showNextItemDuration !== undefined) {
+                    setShowNextItemDuration(layoutSettings.showNextItemDuration);
+                }
+                // Font sizes
+                if (layoutSettings.currentItemTitleSize !== undefined) {
+                    setCurrentItemTitleSize(layoutSettings.currentItemTitleSize);
+                }
+                if (layoutSettings.currentItemDescSize !== undefined) {
+                    setCurrentItemDescSize(layoutSettings.currentItemDescSize);
+                }
+                if (layoutSettings.timerSize !== undefined) {
+                    setTimerSize(layoutSettings.timerSize);
+                }
+                if (layoutSettings.nextItemTitleSize !== undefined) {
+                    setNextItemTitleSize(layoutSettings.nextItemTitleSize);
+                }
+                if (layoutSettings.nextItemDescSize !== undefined) {
+                    setNextItemDescSize(layoutSettings.nextItemDescSize);
+                }
+                if (layoutSettings.nextItemDurationSize !== undefined) {
+                    setNextItemDurationSize(layoutSettings.nextItemDurationSize);
+                }
+                // Auto-scale options
+                if (layoutSettings.autoScaleCurrentDesc !== undefined) {
+                    setAutoScaleCurrentDesc(layoutSettings.autoScaleCurrentDesc);
+                }
+                if (layoutSettings.autoScaleTimer !== undefined) {
+                    setAutoScaleTimer(layoutSettings.autoScaleTimer);
+                }
+                return; // Skip localStorage loading
+            }
+        }
+
+        // Fall back to localStorage if no URL param or decoding failed
         const saved = localStorage.getItem('praisepath-live-columns');
         if (saved) {
             try {
@@ -59,12 +234,25 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                 console.error('Failed to load settings', e);
             }
         }
-    }, []);
+
+        const savedDesc = localStorage.getItem('praisepath-live-next-description');
+        if (savedDesc !== null) {
+            try {
+                setShowNextItemDescription(JSON.parse(savedDesc));
+            } catch (e) {
+                console.error('Failed to load description setting', e);
+            }
+        }
+    }, [searchParams]);
 
     // Save settings to localStorage when they change
     useEffect(() => {
         localStorage.setItem('praisepath-live-columns', JSON.stringify(visibleColumns));
     }, [visibleColumns]);
+
+    useEffect(() => {
+        localStorage.setItem('praisepath-live-next-description', JSON.stringify(showNextItemDescription));
+    }, [showNextItemDescription]);
 
     useEffect(() => {
         fetchData();
@@ -163,6 +351,20 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
             presenting: true,
             lighting: true
         });
+        setShowNextItemDescription(true);
+        setShowCurrentItemDescription(true);
+        setShowCountdown(true);
+        setShowNextItemDuration(true);
+        // Reset font sizes
+        setCurrentItemTitleSize(4);
+        setCurrentItemDescSize(2);
+        setTimerSize(6);
+        setNextItemTitleSize(2.5);
+        setNextItemDescSize(1.25);
+        setNextItemDurationSize(1.25);
+        // Reset auto-scale
+        setAutoScaleCurrentDesc(false);
+        setAutoScaleTimer(false);
     };
 
     // Handle dragging to resize sections
@@ -255,74 +457,119 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
             height: '100vh',
             display: 'flex',
             flexDirection: 'column',
-            padding: '2rem',
+            padding: isFullscreen ? '0' : '2rem',
             backgroundColor: 'black'
         }}>
-            <header style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2rem', alignItems: 'center' }}>
-                <div>
-                    <div style={{ marginBottom: '1rem' }}>
-                        <ServiceNavigation serviceId={serviceId} mode="live" />
+            {!isFullscreen && (
+                <header style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2rem', alignItems: 'center' }}>
+                    <div>
+                        <div style={{ marginBottom: '1rem' }}>
+                            <ServiceNavigation serviceId={serviceId} mode="live" />
+                        </div>
+                        <div style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{service.title}</div>
                     </div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{service.title}</div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                    <div style={{ fontSize: '1.5rem' }}>{currentTime.toLocaleTimeString()}</div>
-                    <button
-                        onClick={() => setShowNextItem(!showNextItem)}
-                        style={{
-                            background: showNextItem ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.1)',
-                            border: '1px solid rgba(255, 255, 255, 0.2)',
-                            borderRadius: '8px',
-                            padding: '0.5rem 1rem',
-                            color: 'white',
-                            cursor: 'pointer',
-                            fontSize: '1.5rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.5rem'
-                        }}
-                        title="Toggle next item"
-                    >
-                        {showNextItem ? '⬇️' : '⬆️'}
-                    </button>
-                    <button
-                        onClick={() => setShowSidebar(!showSidebar)}
-                        style={{
-                            background: showSidebar ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.1)',
-                            border: '1px solid rgba(255, 255, 255, 0.2)',
-                            borderRadius: '8px',
-                            padding: '0.5rem 1rem',
-                            color: 'white',
-                            cursor: 'pointer',
-                            fontSize: '1.5rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.5rem'
-                        }}
-                        title="Toggle upcoming items"
-                    >
-                        📋
-                    </button>
-                    <button
-                        onClick={() => setShowSettings(!showSettings)}
-                        style={{
-                            background: 'rgba(255, 255, 255, 0.1)',
-                            border: '1px solid rgba(255, 255, 255, 0.2)',
-                            borderRadius: '8px',
-                            padding: '0.5rem 1rem',
-                            color: 'white',
-                            cursor: 'pointer',
-                            fontSize: '1.5rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.5rem'
-                        }}
-                        title="Display settings"
-                    >
-                        ⚙️
-                    </button>
-                </div>
-            </header>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                        <div style={{ fontSize: '1.5rem' }}>{currentTime.toLocaleTimeString()}</div>
+                        <button
+                            onClick={toggleFullscreen}
+                            style={{
+                                background: 'rgba(255, 255, 255, 0.1)',
+                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                borderRadius: '8px',
+                                padding: '0.5rem 1rem',
+                                color: 'white',
+                                cursor: 'pointer',
+                                fontSize: '1.5rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.5rem'
+                            }}
+                            title="Enter fullscreen"
+                        >
+                            ⛶
+                        </button>
+                        <button
+                            onClick={() => setShowNextItem(!showNextItem)}
+                            style={{
+                                background: showNextItem ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.1)',
+                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                borderRadius: '8px',
+                                padding: '0.5rem 1rem',
+                                color: 'white',
+                                cursor: 'pointer',
+                                fontSize: '1.5rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.5rem'
+                            }}
+                            title="Toggle next item"
+                        >
+                            {showNextItem ? '⬇️' : '⬆️'}
+                        </button>
+                        <button
+                            onClick={() => setShowSidebar(!showSidebar)}
+                            style={{
+                                background: showSidebar ? 'rgba(255, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.1)',
+                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                borderRadius: '8px',
+                                padding: '0.5rem 1rem',
+                                color: 'white',
+                                cursor: 'pointer',
+                                fontSize: '1.5rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.5rem'
+                            }}
+                            title="Toggle upcoming items"
+                        >
+                            📋
+                        </button>
+                        <button
+                            onClick={() => setShowSettings(!showSettings)}
+                            style={{
+                                background: 'rgba(255, 255, 255, 0.1)',
+                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                borderRadius: '8px',
+                                padding: '0.5rem 1rem',
+                                color: 'white',
+                                cursor: 'pointer',
+                                fontSize: '1.5rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.5rem'
+                            }}
+                            title="Display settings"
+                        >
+                            ⚙️
+                        </button>
+                    </div>
+                </header>
+            )}
+
+            {isFullscreen && (
+                <button
+                    onClick={toggleFullscreen}
+                    style={{
+                        position: 'fixed',
+                        top: '1rem',
+                        right: '1rem',
+                        background: 'rgba(255, 255, 255, 0.1)',
+                        border: '1px solid rgba(255, 255, 255, 0.2)',
+                        borderRadius: '8px',
+                        padding: '0.5rem 1rem',
+                        color: 'white',
+                        cursor: 'pointer',
+                        fontSize: '1.5rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.5rem',
+                        zIndex: 1000
+                    }}
+                    title="Exit fullscreen"
+                >
+                    ✕
+                </button>
+            )}
 
             <main style={{ flex: 1, display: 'flex', gap: '2rem', overflow: 'hidden' }}>
                 {/* Main content area */}
@@ -343,12 +590,18 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                         <h2 style={{ color: 'var(--primary)', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '2px', fontSize: '1.2rem' }}>Current Item</h2>
                         {currentItem ? (
                             <>
-                                <div style={{ fontSize: '4rem', fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2, wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{currentItem.title}</div>
-                                <div style={{ fontSize: '2rem', opacity: 0.7, marginTop: '1rem', textAlign: 'center', wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{currentItem.description}</div>
-                                <div style={{ marginTop: '3rem', fontSize: '6rem', fontWeight: 'bold', fontFamily: 'monospace', color: timerColor }}>
-                                    {timerDisplay}
-                                </div>
-                                <div style={{ opacity: 0.5, fontSize: '1.2rem' }}>{timerLabel}</div>
+                                <div style={{ fontSize: `${currentItemTitleSize}rem`, fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2, wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{currentItem.title}</div>
+                                {showCurrentItemDescription && (
+                                    <div style={{ fontSize: `${currentItemDescSize}rem`, opacity: 0.7, marginTop: '1rem', textAlign: 'center', wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{currentItem.description}</div>
+                                )}
+                                {showCountdown && (
+                                    <>
+                                        <div style={{ marginTop: '3rem', fontSize: `${timerSize}rem`, fontWeight: 'bold', fontFamily: 'monospace', color: timerColor }}>
+                                            {timerDisplay}
+                                        </div>
+                                        <div style={{ opacity: 0.5, fontSize: '1.2rem' }}>{timerLabel}</div>
+                                    </>
+                                )}
                                 {renderTechnicalInfo(currentItem)}
                             </>
                         ) : (
@@ -398,11 +651,15 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                             <h2 style={{ color: 'var(--secondary)', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '2px', fontSize: '1rem' }}>Next Item</h2>
                             {nextItem ? (
                                 <>
-                                    <div style={{ fontSize: '2.5rem', fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2, wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{nextItem.title}</div>
-                                    <div style={{ fontSize: '1.25rem', opacity: 0.7, marginTop: '0.75rem', textAlign: 'center', wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{nextItem.description}</div>
-                                    <div style={{ marginTop: '1.5rem', fontSize: '1.25rem', opacity: 0.5 }}>
-                                        Duration: {Math.floor(nextItem.duration / 60)}:{(nextItem.duration % 60).toString().padStart(2, '0')}
-                                    </div>
+                                    <div style={{ fontSize: `${nextItemTitleSize}rem`, fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2, wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{nextItem.title}</div>
+                                    {showNextItemDescription && (
+                                        <div style={{ fontSize: `${nextItemDescSize}rem`, opacity: 0.7, marginTop: '0.75rem', textAlign: 'center', wordWrap: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>{nextItem.description}</div>
+                                    )}
+                                    {showNextItemDuration && (
+                                        <div style={{ marginTop: '1.5rem', fontSize: `${nextItemDurationSize}rem`, opacity: 0.5 }}>
+                                            Duration: {Math.floor(nextItem.duration / 60)}:{(nextItem.duration % 60).toString().padStart(2, '0')}
+                                        </div>
+                                    )}
                                     {renderTechnicalInfo(nextItem)}
                                 </>
                             ) : (
@@ -554,19 +811,45 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                         borderRadius: '16px',
                         padding: '2rem',
                         border: '2px solid var(--primary)',
-                        minWidth: '400px',
-                        maxWidth: '90vw'
+                        minWidth: '500px',
+                        maxWidth: '90vw',
+                        maxHeight: '85vh',
+                        display: 'flex',
+                        flexDirection: 'column'
                     }} onClick={(e) => e.stopPropagation()}>
                         <h2 style={{ marginBottom: '1.5rem', color: 'var(--primary)' }}>Display Settings</h2>
-                        <div style={{ marginBottom: '1.5rem' }}>
-                            <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Select which technical columns to display:</p>
-                            {[
-                                { key: 'audio' as const, label: 'Audio' },
-                                { key: 'video' as const, label: 'Video' },
-                                { key: 'presenting' as const, label: 'Presenting' },
-                                { key: 'lighting' as const, label: 'Lighting' }
-                            ].map(({ key, label }) => (
-                                <label key={key} style={{
+                        <div style={{ flex: 1, overflowY: 'auto', paddingRight: '0.5rem' }}>
+                            <div style={{ marginBottom: '1.5rem' }}>
+                                <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Select which technical columns to display:</p>
+                                {[
+                                    { key: 'audio' as const, label: 'Audio' },
+                                    { key: 'video' as const, label: 'Video' },
+                                    { key: 'presenting' as const, label: 'Presenting' },
+                                    { key: 'lighting' as const, label: 'Lighting' }
+                                ].map(({ key, label }) => (
+                                    <label key={key} style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '0.75rem',
+                                        padding: '0.75rem',
+                                        cursor: 'pointer',
+                                        borderRadius: '8px',
+                                        marginBottom: '0.5rem',
+                                        backgroundColor: visibleColumns[key] ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                    }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={visibleColumns[key]}
+                                            onChange={(e) => setVisibleColumns(prev => ({ ...prev, [key]: e.target.checked }))}
+                                            style={{ width: '20px', height: '20px', cursor: 'pointer' }}
+                                        />
+                                        <span style={{ fontSize: '1.1rem' }}>{label}</span>
+                                    </label>
+                                ))}
+                            </div>
+                            <div style={{ marginBottom: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
+                                <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Current item display options:</p>
+                                <label style={{
                                     display: 'flex',
                                     alignItems: 'center',
                                     gap: '0.75rem',
@@ -574,19 +857,223 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
                                     cursor: 'pointer',
                                     borderRadius: '8px',
                                     marginBottom: '0.5rem',
-                                    backgroundColor: visibleColumns[key] ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                    backgroundColor: showCurrentItemDescription ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
                                 }}>
                                     <input
                                         type="checkbox"
-                                        checked={visibleColumns[key]}
-                                        onChange={(e) => setVisibleColumns(prev => ({ ...prev, [key]: e.target.checked }))}
+                                        checked={showCurrentItemDescription}
+                                        onChange={(e) => setShowCurrentItemDescription(e.target.checked)}
                                         style={{ width: '20px', height: '20px', cursor: 'pointer' }}
                                     />
-                                    <span style={{ fontSize: '1.1rem' }}>{label}</span>
+                                    <span style={{ fontSize: '1.1rem' }}>Show current item description</span>
                                 </label>
-                            ))}
+                                <label style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '0.75rem',
+                                    padding: '0.75rem',
+                                    cursor: 'pointer',
+                                    borderRadius: '8px',
+                                    backgroundColor: showCountdown ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={showCountdown}
+                                        onChange={(e) => setShowCountdown(e.target.checked)}
+                                        style={{ width: '20px', height: '20px', cursor: 'pointer' }}
+                                    />
+                                    <span style={{ fontSize: '1.1rem' }}>Show countdown timer</span>
+                                </label>
+                            </div>
+                            <div style={{ marginBottom: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
+                                <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Next item display options:</p>
+                                <label style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '0.75rem',
+                                    padding: '0.75rem',
+                                    cursor: 'pointer',
+                                    borderRadius: '8px',
+                                    marginBottom: '0.5rem',
+                                    backgroundColor: showNextItemDescription ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={showNextItemDescription}
+                                        onChange={(e) => setShowNextItemDescription(e.target.checked)}
+                                        style={{ width: '20px', height: '20px', cursor: 'pointer' }}
+                                    />
+                                    <span style={{ fontSize: '1.1rem' }}>Show next item description</span>
+                                </label>
+                                <label style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '0.75rem',
+                                    padding: '0.75rem',
+                                    cursor: 'pointer',
+                                    borderRadius: '8px',
+                                    backgroundColor: showNextItemDuration ? 'rgba(255, 255, 255, 0.05)' : 'transparent'
+                                }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={showNextItemDuration}
+                                        onChange={(e) => setShowNextItemDuration(e.target.checked)}
+                                        style={{ width: '20px', height: '20px', cursor: 'pointer' }}
+                                    />
+                                    <span style={{ fontSize: '1.1rem' }}>Show next item duration</span>
+                                </label>
+                            </div>
+
+                            {/* Font Size Controls */}
+                            <div style={{ marginBottom: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
+                                <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Font Sizes (rem):</p>
+
+                                {/* Current Item Title */}
+                                <div style={{ marginBottom: '1rem' }}>
+                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
+                                        Current Item Title: {currentItemTitleSize}rem
+                                    </label>
+                                    <input
+                                        type="range"
+                                        min="1"
+                                        max="10"
+                                        step="0.1"
+                                        value={currentItemTitleSize}
+                                        onChange={(e) => setCurrentItemTitleSize(parseFloat(e.target.value))}
+                                        style={{ width: '100%' }}
+                                    />
+                                </div>
+
+                                {/* Current Item Description */}
+                                <div style={{ marginBottom: '1rem' }}>
+                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
+                                        Current Item Description: {currentItemDescSize}rem
+                                    </label>
+                                    <input
+                                        type="range"
+                                        min="0.5"
+                                        max="5"
+                                        step="0.1"
+                                        value={currentItemDescSize}
+                                        onChange={(e) => setCurrentItemDescSize(parseFloat(e.target.value))}
+                                        style={{ width: '100%' }}
+                                    />
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem', fontSize: '0.85rem' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={autoScaleCurrentDesc}
+                                            onChange={(e) => setAutoScaleCurrentDesc(e.target.checked)}
+                                        />
+                                        Auto-scale to fit
+                                    </label>
+                                </div>
+
+                                {/* Timer */}
+                                <div style={{ marginBottom: '1rem' }}>
+                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
+                                        Timer: {timerSize}rem
+                                    </label>
+                                    <input
+                                        type="range"
+                                        min="2"
+                                        max="15"
+                                        step="0.1"
+                                        value={timerSize}
+                                        onChange={(e) => setTimerSize(parseFloat(e.target.value))}
+                                        style={{ width: '100%' }}
+                                    />
+                                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem', fontSize: '0.85rem' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={autoScaleTimer}
+                                            onChange={(e) => setAutoScaleTimer(e.target.checked)}
+                                        />
+                                        Auto-scale to fit
+                                    </label>
+                                </div>
+
+                                {/* Next Item Title */}
+                                <div style={{ marginBottom: '1rem' }}>
+                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
+                                        Next Item Title: {nextItemTitleSize}rem
+                                    </label>
+                                    <input
+                                        type="range"
+                                        min="0.5"
+                                        max="5"
+                                        step="0.1"
+                                        value={nextItemTitleSize}
+                                        onChange={(e) => setNextItemTitleSize(parseFloat(e.target.value))}
+                                        style={{ width: '100%' }}
+                                    />
+                                </div>
+
+                                {/* Next Item Description */}
+                                <div style={{ marginBottom: '1rem' }}>
+                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
+                                        Next Item Description: {nextItemDescSize}rem
+                                    </label>
+                                    <input
+                                        type="range"
+                                        min="0.5"
+                                        max="3"
+                                        step="0.1"
+                                        value={nextItemDescSize}
+                                        onChange={(e) => setNextItemDescSize(parseFloat(e.target.value))}
+                                        style={{ width: '100%' }}
+                                    />
+                                </div>
+
+                                {/* Next Item Duration */}
+                                <div style={{ marginBottom: '1rem' }}>
+                                    <label style={{ display: 'block', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
+                                        Next Item Duration: {nextItemDurationSize}rem
+                                    </label>
+                                    <input
+                                        type="range"
+                                        min="0.5"
+                                        max="3"
+                                        step="0.1"
+                                        value={nextItemDurationSize}
+                                        onChange={(e) => setNextItemDurationSize(parseFloat(e.target.value))}
+                                        style={{ width: '100%' }}
+                                    />
+                                </div>
+                            </div>
+
+                            <div style={{ marginBottom: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}>
+                                <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Share your layout:</p>
+                                <button
+                                    onClick={copyLayoutUrl}
+                                    style={{
+                                        width: '100%',
+                                        padding: '0.75rem 1.5rem',
+                                        borderRadius: '8px',
+                                        border: '1px solid rgba(255, 255, 255, 0.2)',
+                                        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                                        color: 'white',
+                                        cursor: 'pointer',
+                                        fontSize: '1rem',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: '0.5rem',
+                                        transition: 'all 0.2s'
+                                    }}
+                                    onMouseEnter={(e) => {
+                                        e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+                                    }}
+                                    onMouseLeave={(e) => {
+                                        e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+                                    }}
+                                >
+                                    {showCopyNotification ? '✓ Copied to clipboard!' : '🔗 Copy shareable link'}
+                                </button>
+                            </div>
                         </div>
-                        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+
+                        {/* Action buttons outside scrollable area */}
+                        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.2)' }}>
                             <button
                                 onClick={resetSettings}
                                 style={{
