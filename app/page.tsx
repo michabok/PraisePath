@@ -61,15 +61,15 @@ export default function Home() {
   };
 
   return (
-    <main className="container" style={{ paddingTop: '2rem' }}>
+    <main className="container dashboard-main" style={{ paddingTop: '2rem' }}>
       <header style={{ marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h1>PraisePath</h1>
       </header>
 
       <section style={{ marginBottom: '3rem', backgroundColor: 'var(--surface)', padding: '1.5rem', borderRadius: '8px' }}>
         <h2 style={{ marginBottom: '1rem' }}>Create New Service</h2>
-        <form onSubmit={handleCreate} style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 250px' }}>
+        <form onSubmit={handleCreate} style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }} className="create-service-form">
+          <div style={{ flex: '1 1 250px' }} className="form-group">
             <label style={{ display: 'block', marginBottom: '0.5rem' }}>Service Title</label>
             <input
               type="text"
@@ -81,7 +81,7 @@ export default function Home() {
               required
             />
           </div>
-          <div style={{ flex: '0 1 150px' }}>
+          <div style={{ flex: '0 1 150px' }} className="form-group">
             <label style={{ display: 'block', marginBottom: '0.5rem' }}>Date</label>
             <input
               type="date"
@@ -92,7 +92,7 @@ export default function Home() {
               required
             />
           </div>
-          <div style={{ flex: '0 1 120px' }}>
+          <div style={{ flex: '0 1 120px' }} className="form-group">
             <label style={{ display: 'block', marginBottom: '0.5rem' }}>Start Time</label>
             <input
               type="time"
@@ -102,8 +102,27 @@ export default function Home() {
               required
             />
           </div>
-          <button type="submit" className="btn btn-primary">Create Service</button>
+          <button type="submit" className="btn btn-primary form-submit">Create Service</button>
         </form>
+        <style jsx>{`
+          @media (max-width: 870px) {
+            .dashboard-main {
+              padding-bottom: 80px !important;
+            }
+            .create-service-form {
+              flex-direction: column;
+              align-items: stretch !important;
+            }
+            .form-group {
+              flex: 1 1 auto !important;
+              width: 100%;
+            }
+            .form-submit {
+              width: 100%;
+              margin-top: 1rem;
+            }
+          }
+        `}</style>
       </section>
 
       <section>
@@ -138,7 +157,8 @@ export default function Home() {
                   flex: 1,
                   textDecoration: 'none',
                   color: 'inherit',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
+                  display: 'block' // Ensure it takes full width
                 }}>
                   <div>
                     <h3 style={{ marginBottom: '0.25rem' }}>{service.title}</h3>
@@ -152,7 +172,7 @@ export default function Home() {
                     </p>
                   </div>
                 </Link>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <div className="desktop-only" style={{ display: 'flex', gap: '0.5rem' }}>
                   <Link href={`/service/${service.id}/edit`} className="btn" style={{ backgroundColor: 'var(--secondary)', color: 'black' }}>
                     Edit
                   </Link>

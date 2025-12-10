@@ -80,9 +80,9 @@ export default function ServiceViewer({ serviceId }: { serviceId: string }) {
             color: 'var(--on-background)',
             display: 'flex',
             flexDirection: 'column'
-        }}>
+        }} className="service-viewer-container">
             <header style={{
-                padding: '1rem 2rem',
+                padding: '1rem',
                 borderBottom: '1px solid var(--border)',
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -105,8 +105,8 @@ export default function ServiceViewer({ serviceId }: { serviceId: string }) {
                 </div>
             </header>
 
-            <main style={{ flex: 1, padding: '2rem', overflowX: 'auto' }}>
-                <table style={{ width: '100%', minWidth: '1000px', borderCollapse: 'collapse' }}>
+            <main style={{ flex: 1, padding: '2rem', overflowX: 'auto' }} className="service-viewer-main">
+                <table className="desktop-only" style={{ width: '100%', minWidth: '1000px', borderCollapse: 'collapse' }}>
                     <thead>
                         <tr style={{ borderBottom: '1px solid var(--border)', textAlign: 'left' }}>
                             <th style={{ padding: '1rem', width: '80px' }}>Time</th>
@@ -137,7 +137,65 @@ export default function ServiceViewer({ serviceId }: { serviceId: string }) {
                         ))}
                     </tbody>
                 </table>
+
+                {/* Mobile Card View */}
+                <div className="mobile-only" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', paddingBottom: '80px' }}>
+                    {itemsWithTime.map((item) => (
+                        <div key={item.id} style={{
+                            backgroundColor: 'var(--surface)',
+                            borderRadius: '8px',
+                            padding: '1rem',
+                            border: '1px solid var(--border)'
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                                <span style={{ opacity: 0.7, fontWeight: 'bold' }}>{item.calculatedTime}</span>
+                                <span style={{ opacity: 0.7 }}>{Math.floor(item.duration / 60)}:{(item.duration % 60).toString().padStart(2, '0')}</span>
+                            </div>
+                            <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>{item.title}</h3>
+                            {item.description && <p style={{ opacity: 0.8, marginBottom: '1rem', fontSize: '0.9rem' }}>{item.description}</p>}
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                                {item.tech_audio && (
+                                    <div style={{ backgroundColor: 'rgba(255,255,255,0.05)', padding: '0.5rem', borderRadius: '4px' }}>
+                                        <div style={{ fontSize: '0.7rem', opacity: 0.5, textTransform: 'uppercase' }}>Audio</div>
+                                        <div style={{ fontSize: '0.9rem' }}>{item.tech_audio}</div>
+                                    </div>
+                                )}
+                                {item.tech_video && (
+                                    <div style={{ backgroundColor: 'rgba(255,255,255,0.05)', padding: '0.5rem', borderRadius: '4px' }}>
+                                        <div style={{ fontSize: '0.7rem', opacity: 0.5, textTransform: 'uppercase' }}>Video</div>
+                                        <div style={{ fontSize: '0.9rem' }}>{item.tech_video}</div>
+                                    </div>
+                                )}
+                                {item.tech_presenting && (
+                                    <div style={{ backgroundColor: 'rgba(255,255,255,0.05)', padding: '0.5rem', borderRadius: '4px' }}>
+                                        <div style={{ fontSize: '0.7rem', opacity: 0.5, textTransform: 'uppercase' }}>Presenting</div>
+                                        <div style={{ fontSize: '0.9rem' }}>{item.tech_presenting}</div>
+                                    </div>
+                                )}
+                                {item.tech_lighting && (
+                                    <div style={{ backgroundColor: 'rgba(255,255,255,0.05)', padding: '0.5rem', borderRadius: '4px' }}>
+                                        <div style={{ fontSize: '0.7rem', opacity: 0.5, textTransform: 'uppercase' }}>Lighting</div>
+                                        <div style={{ fontSize: '0.9rem' }}>{item.tech_lighting}</div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+
             </main>
+            <style jsx>{`
+                @media (max-width: 768px) {
+                    .service-viewer-main {
+                        padding: 1rem !important;
+                    }
+                    .service-viewer-container {
+                        padding-bottom: 80px !important;
+                    }
+                }
+            `}</style>
         </div>
     );
 }

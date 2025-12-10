@@ -13,6 +13,13 @@
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
 }
 
+[data-nextjs-react-devtools],
+#__next-build-watcher,
+#__next-prerender-indicator,
+nextjs-portal {
+  display: none !important;
+}
+
 * {
   box-sizing: border-box;
   padding: 0;
@@ -76,7 +83,8 @@ table {
   border-collapse: collapse;
 }
 
-th, td {
+th,
+td {
   text-align: left;
   padding: 0.75rem;
   border-bottom: 1px solid var(--border);
@@ -89,4 +97,25 @@ th {
 
 tr:hover {
   background-color: var(--surface-hover);
+}
+
+/* Mobile Utilities */
+@media (max-width: 870px) {
+  .desktop-only {
+    display: none !important;
+  }
+
+  .mobile-only {
+    display: flex !important;
+  }
+
+  .container {
+    padding: 0 1rem;
+  }
+}
+
+@media (min-width: 871px) {
+  .mobile-only {
+    display: none !important;
+  }
 }

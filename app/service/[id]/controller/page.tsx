@@ -130,7 +130,7 @@ export default function ControllerPage() {
         }}>
             {/* Header */}
             <header style={{
-                padding: '1rem 2rem',
+                padding: '1rem',
                 borderBottom: '1px solid var(--border)',
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -149,7 +149,7 @@ export default function ControllerPage() {
                 </div>
             </header>
 
-            <main style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '1rem', gap: '1rem', maxWidth: '1400px', margin: '0 auto', width: '100%' }}>
+            <main style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '1rem', gap: '1rem', maxWidth: '1400px', margin: '0 auto', width: '100%' }} className="controller-main">
 
                 {/* TOP SECTION: ACTIVE ITEM & TIMER (Primary Focus) */}
                 <section style={{
@@ -170,7 +170,7 @@ export default function ControllerPage() {
                             display: 'flex',
                             justifyContent: 'space-between',
                             alignItems: 'flex-start'
-                        }}>
+                        }} className="controller-active-item">
                             <div>
                                 <h3 style={{ color: isOvertime ? 'var(--error)' : 'var(--primary)', textTransform: 'uppercase', fontSize: '0.8rem', letterSpacing: '1px', marginBottom: '0.5rem' }}>
                                     {activeItem ? 'Now Playing' : 'Status'}
@@ -211,10 +211,50 @@ export default function ControllerPage() {
                                         {showTechInfo ? 'Hide More Info' : 'Show More Info'}
                                     </button>
                                 )}
+                                {/* Tech Info Panel */}
+                                {activeItem && showTechInfo && (
+                                    <div style={{
+                                        marginTop: '1rem',
+                                        padding: '1rem',
+                                        backgroundColor: 'rgba(0,0,0,0.2)',
+                                        borderRadius: '8px',
+                                        display: 'grid',
+                                        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                                        gap: '1rem'
+                                    }}>
+                                        {activeItem.tech_audio && (
+                                            <div>
+                                                <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Audio</div>
+                                                <div>{activeItem.tech_audio}</div>
+                                            </div>
+                                        )}
+                                        {activeItem.tech_video && (
+                                            <div>
+                                                <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Video</div>
+                                                <div>{activeItem.tech_video}</div>
+                                            </div>
+                                        )}
+                                        {activeItem.tech_presenting && (
+                                            <div>
+                                                <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Presenting</div>
+                                                <div>{activeItem.tech_presenting}</div>
+                                            </div>
+                                        )}
+                                        {activeItem.tech_lighting && (
+                                            <div>
+                                                <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Lighting</div>
+                                                <div>{activeItem.tech_lighting}</div>
+                                            </div>
+                                        )}
+                                        {!activeItem.tech_audio && !activeItem.tech_video && !activeItem.tech_presenting && !activeItem.tech_lighting && (
+                                            <div style={{ opacity: 0.5, fontStyle: 'italic' }}>No technical notes for this item.</div>
+                                        )}
+                                    </div>
+                                )}
                             </div>
 
                             {activeItem && (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '2rem' }} className="controller-timer-controls">
                                     <div style={{ textAlign: 'right' }}>
                                         <div style={{
                                             fontSize: '3rem',
@@ -226,7 +266,7 @@ export default function ControllerPage() {
                                             {timerDisplay}
                                         </div>
                                     </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }} className="timer-buttons">
                                         <button
                                             onClick={() => adjustTime(60)}
                                             className="btn"
@@ -260,46 +300,7 @@ export default function ControllerPage() {
                             )}
                         </div>
 
-                        {/* Tech Info Panel */}
-                        {activeItem && showTechInfo && (
-                            <div style={{
-                                marginTop: '1rem',
-                                padding: '1rem',
-                                backgroundColor: 'rgba(0,0,0,0.2)',
-                                borderRadius: '8px',
-                                display: 'grid',
-                                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                                gap: '1rem'
-                            }}>
-                                {activeItem.tech_audio && (
-                                    <div>
-                                        <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Audio</div>
-                                        <div>{activeItem.tech_audio}</div>
-                                    </div>
-                                )}
-                                {activeItem.tech_video && (
-                                    <div>
-                                        <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Video</div>
-                                        <div>{activeItem.tech_video}</div>
-                                    </div>
-                                )}
-                                {activeItem.tech_presenting && (
-                                    <div>
-                                        <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Presenting</div>
-                                        <div>{activeItem.tech_presenting}</div>
-                                    </div>
-                                )}
-                                {activeItem.tech_lighting && (
-                                    <div>
-                                        <div style={{ fontSize: '0.75rem', opacity: 0.7, textTransform: 'uppercase' }}>Lighting</div>
-                                        <div>{activeItem.tech_lighting}</div>
-                                    </div>
-                                )}
-                                {!activeItem.tech_audio && !activeItem.tech_video && !activeItem.tech_presenting && !activeItem.tech_lighting && (
-                                    <div style={{ opacity: 0.5, fontStyle: 'italic' }}>No technical notes for this item.</div>
-                                )}
-                            </div>
-                        )}
+
                     </div>
                 </section>
 
@@ -399,6 +400,28 @@ export default function ControllerPage() {
                         })}
                     </div>
                 </section>
+                <style jsx>{`
+                    @media (max-width: 870px) {
+                        .controller-main {
+                            padding-bottom: 80px !important; /* Space for bottom nav */
+                        }
+                        .controller-active-item {
+                            flex-direction: column;
+                            gap: 1rem;
+                        }
+                        .controller-timer-controls {
+                            width: 100%;
+                            justify-content: space-between;
+                            margin-top: 1rem;
+                            border-top: 1px solid var(--border);
+                            padding-top: 1rem;
+                        }
+                        .timer-buttons {
+                            flex-direction: column !important;
+                            gap: 0.5rem;
+                        }
+                    }
+                `}</style>
             </main>
         </div>
     );

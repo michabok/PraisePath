@@ -255,23 +255,23 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
             color: 'var(--on-background)',
             display: 'flex',
             flexDirection: 'column'
-        }}>
-            <header style={{
-                padding: '1rem 2rem',
+        }} className="service-editor-container">
+            <header className="service-editor-top-bar" style={{
+                padding: '1rem',
                 borderBottom: '1px solid var(--border)',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 backgroundColor: 'var(--surface)'
             }}>
-                <div style={{ flex: 1 }}>
+                <div style={{ flex: 1, width: '100%' }}>
                     <div style={{ marginBottom: '1rem' }}>
                         <ServiceNavigation serviceId={serviceId} mode="edit" />
                     </div>
 
                     {/* Editable Service Details */}
-                    <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                        <div style={{ flex: '1 1 300px' }}>
+                    <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }} className="service-editor-header">
+                        <div style={{ flex: '1 1 300px' }} className="header-input-group">
                             <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Service Title</label>
                             <input
                                 type="text"
@@ -281,7 +281,7 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                                 onChange={(e) => handleUpdateService({ title: e.target.value })}
                             />
                         </div>
-                        <div style={{ flex: '0 1 180px' }}>
+                        <div style={{ flex: '0 1 180px' }} className="header-input-group">
                             <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Date</label>
                             <input
                                 type="date"
@@ -291,7 +291,7 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                                 onChange={(e) => handleUpdateService({ start_time: `${e.target.value}T${serviceTime}` })}
                             />
                         </div>
-                        <div style={{ flex: '0 1 120px' }}>
+                        <div style={{ flex: '0 1 120px' }} className="header-input-group">
                             <label style={{ display: 'block', fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.25rem' }}>Start Time</label>
                             <input
                                 type="time"
@@ -304,7 +304,7 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                     </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', justifyContent: 'flex-end', marginLeft: '2rem' }}>
+                <div className="editor-actions" style={{ display: 'flex', gap: '1rem', alignItems: 'center', justifyContent: 'flex-end', marginLeft: '2rem' }}>
                     {(hasUnsavedChanges || hasUnsavedServiceChanges) && <span style={{ color: 'var(--warning)', fontWeight: 'bold' }}>Unsaved Changes</span>}
                     <button
                         onClick={handleUndo}
@@ -355,8 +355,8 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                 </div>
             </header>
 
-            <main style={{ flex: 1, padding: '2rem', overflowX: 'auto' }}>
-                <table style={{ width: '100%', minWidth: '1000px', borderCollapse: 'collapse' }}>
+            <main style={{ flex: 1, padding: '1rem', overflowX: 'auto' }} className="service-editor-main">
+                <table className="desktop-only" style={{ width: '100%', minWidth: '1000px', borderCollapse: 'collapse' }}>
                     <thead>
                         <tr style={{ borderBottom: '1px solid var(--border)', textAlign: 'left' }}>
                             <th style={{ padding: '1rem', width: '80px' }}>Time</th>
@@ -449,10 +449,146 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
                     </tbody>
                 </table>
 
+                {/* Mobile Card Editor */}
+                <div className="mobile-only" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', paddingBottom: '80px' }}>
+                    {itemsWithTime.map((item, index) => (
+                        <div key={item.id} style={{
+                            backgroundColor: 'var(--surface)',
+                            borderRadius: '8px',
+                            padding: '1rem',
+                            border: '1px solid var(--border)'
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                    <span style={{ opacity: 0.7, fontWeight: 'bold' }}>{item.calculatedTime}</span>
+                                    <input
+                                        type="text"
+                                        className="input"
+                                        style={{ width: '60px', textAlign: 'center', padding: '0.25rem' }}
+                                        value={Math.floor(item.duration / 60) + ':' + (item.duration % 60).toString().padStart(2, '0')}
+                                        onChange={(e) => {
+                                            const parts = e.target.value.split(':');
+                                            if (parts.length === 2) {
+                                                const mins = parseInt(parts[0]) || 0;
+                                                const secs = parseInt(parts[1]) || 0;
+                                                handleUpdateItemLocal(item.id, { duration: mins * 60 + secs });
+                                            }
+                                        }}
+                                    />
+                                </div>
+                                <div style={{ display: 'flex', gap: '0.25rem' }}>
+                                    <button onClick={() => handleMove(index, 'up')} disabled={index === 0} className="btn" style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem' }}>▲</button>
+                                    <button onClick={() => handleMove(index, 'down')} disabled={index === items.length - 1} className="btn" style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem' }}>▼</button>
+                                    <button onClick={() => handleDeleteItem(item.id)} className="btn" style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem', backgroundColor: 'var(--error)', color: 'white' }}>✕</button>
+                                </div>
+                            </div>
+
+                            <div style={{ marginBottom: '1rem' }}>
+                                <input
+                                    type="text"
+                                    className="input"
+                                    style={{ width: '100%', fontWeight: 'bold', marginBottom: '0.5rem', fontSize: '1.1rem' }}
+                                    value={item.title}
+                                    onChange={(e) => handleUpdateItemLocal(item.id, { title: e.target.value })}
+                                    placeholder="Item Title"
+                                />
+                                <textarea
+                                    className="input"
+                                    style={{ width: '100%', fontSize: '0.9rem', opacity: 0.8, minHeight: '80px', resize: 'vertical' }}
+                                    value={item.description || ''}
+                                    onChange={(e) => handleUpdateItemLocal(item.id, { description: e.target.value })}
+                                    placeholder="Description..."
+                                />
+                            </div>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                                    <span style={{ fontSize: '0.7rem', opacity: 0.5, textTransform: 'uppercase', width: '70px' }}>Audio</span>
+                                    <input
+                                        type="text"
+                                        className="input"
+                                        style={{ flex: 1 }}
+                                        value={item.tech_audio || ''}
+                                        onChange={(e) => handleUpdateItemLocal(item.id, { tech_audio: e.target.value })}
+                                        placeholder="Audio notes..."
+                                    />
+                                </div>
+                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                                    <span style={{ fontSize: '0.7rem', opacity: 0.5, textTransform: 'uppercase', width: '70px' }}>Video</span>
+                                    <input
+                                        type="text"
+                                        className="input"
+                                        style={{ flex: 1 }}
+                                        value={item.tech_video || ''}
+                                        onChange={(e) => handleUpdateItemLocal(item.id, { tech_video: e.target.value })}
+                                        placeholder="Video notes..."
+                                    />
+                                </div>
+                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                                    <span style={{ fontSize: '0.7rem', opacity: 0.5, textTransform: 'uppercase', width: '70px' }}>Presenting</span>
+                                    <input
+                                        type="text"
+                                        className="input"
+                                        style={{ flex: 1 }}
+                                        value={item.tech_presenting || ''}
+                                        onChange={(e) => handleUpdateItemLocal(item.id, { tech_presenting: e.target.value })}
+                                        placeholder="Presenting notes..."
+                                    />
+                                </div>
+                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                                    <span style={{ fontSize: '0.7rem', opacity: 0.5, textTransform: 'uppercase', width: '70px' }}>Lighting</span>
+                                    <input
+                                        type="text"
+                                        className="input"
+                                        style={{ flex: 1 }}
+                                        value={item.tech_lighting || ''}
+                                        onChange={(e) => handleUpdateItemLocal(item.id, { tech_lighting: e.target.value })}
+                                        placeholder="Lighting notes..."
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+
+
                 <div style={{ marginTop: '2rem', textAlign: 'center' }}>
                     <button onClick={handleAddItem} className="btn btn-primary" style={{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}>+ Add Item</button>
                 </div>
             </main>
+            <style jsx>{`
+                @media (max-width: 870px) {
+                    .service-editor-main {
+                        padding: 1rem !important;
+                    }
+                    .service-editor-top-bar {
+                        flex-direction: column;
+                        align-items: stretch !important;
+                    }
+                    .service-editor-header {
+                        flex-direction: column;
+                        align-items: stretch !important;
+                    }
+                    .header-input-group {
+                        flex: 1 1 auto !important;
+                        width: 100%;
+                    }
+                    .editor-actions {
+                        flex-direction: column;
+                        align-items: stretch !important;
+                        margin-left: 0 !important;
+                        margin-top: 1rem;
+                        width: 100%;
+                    }
+                    .editor-actions button {
+                        width: 100%;
+                    }
+                    .service-editor-container {
+                        padding-bottom: 80px !important;
+                    }
+                }
+            `}</style>
         </div>
     );
 }
