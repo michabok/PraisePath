@@ -1,7 +1,7 @@
-import Database from 'better-sqlite3';
-import path from 'path';
+import Database from "better-sqlite3";
+import path from "path";
 
-const dbPath = path.join(process.cwd(), 'praisepath.db');
+const dbPath = path.join(process.cwd(), "praisepath.db");
 const db = new Database(dbPath);
 
 // Initialize tables
@@ -36,33 +36,72 @@ db.exec(`
 
 // Migration to add active_item_id and started_at if they don't exist
 try {
-  db.exec(`ALTER TABLE services ADD COLUMN active_item_id INTEGER`);
+	db.exec(`ALTER TABLE services ADD COLUMN active_item_id INTEGER`);
 } catch (e) {
-  // Column likely exists
+	// Column likely exists
 }
 
 try {
-  db.exec(`ALTER TABLE services ADD COLUMN started_at TEXT`);
+	db.exec(`ALTER TABLE services ADD COLUMN started_at TEXT`);
 } catch (e) {
-  // Column likely exists
+	// Column likely exists
+}
+
+try {
+	db.exec(`ALTER TABLE services ADD COLUMN total_timer_mode TEXT DEFAULT 'elapsed'`);
+} catch (e) {
+	// Column likely exists
+}
+
+try {
+	db.exec(`ALTER TABLE services ADD COLUMN total_timer_started_at TEXT`);
+} catch (e) {
+	// Column likely exists
+}
+
+try {
+	db.exec(`ALTER TABLE services ADD COLUMN total_timer_paused INTEGER DEFAULT 0`);
+} catch (e) {
+	// Column likely exists
+}
+
+try {
+	db.exec(`ALTER TABLE services ADD COLUMN total_timer_duration INTEGER DEFAULT 1800`);
+} catch (e) {
+	// Column likely exists
+}
+
+try {
+	db.exec(`ALTER TABLE services ADD COLUMN total_timer_target_time TEXT`);
+} catch (e) {
+	// Column likely exists
+}
+
+try {
+	db.exec(`ALTER TABLE services ADD COLUMN total_timer_offset INTEGER DEFAULT 0`);
+} catch (e) {
+	// Column likely exists
 }
 
 // Migration: Convert old HH:mm format to YYYY-MM-DDTHH:mm format
 try {
-  const services = db.prepare('SELECT id, start_time FROM services').all() as Array<{ id: number, start_time: string }>;
-  const updateStmt = db.prepare('UPDATE services SET start_time = ? WHERE id = ?');
+	const services = db.prepare("SELECT id, start_time FROM services").all() as Array<{
+		id: number;
+		start_time: string;
+	}>;
+	const updateStmt = db.prepare("UPDATE services SET start_time = ? WHERE id = ?");
 
-  for (const service of services) {
-    // Check if start_time is in old format (HH:mm) vs new format (YYYY-MM-DDTHH:mm)
-    if (service.start_time && !service.start_time.includes('T')) {
-      // Old format detected, convert to new format using today's date
-      const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
-      const newStartTime = `${today}T${service.start_time}`;
-      updateStmt.run(newStartTime, service.id);
-    }
-  }
+	for (const service of services) {
+		// Check if start_time is in old format (HH:mm) vs new format (YYYY-MM-DDTHH:mm)
+		if (service.start_time && !service.start_time.includes("T")) {
+			// Old format detected, convert to new format using today's date
+			const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+			const newStartTime = `${today}T${service.start_time}`;
+			updateStmt.run(newStartTime, service.id);
+		}
+	}
 } catch (e) {
-  console.error('Migration error:', e);
+	console.error("Migration error:", e);
 }
 
 export default db;

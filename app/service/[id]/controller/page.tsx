@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
 import ServiceNavigation from "@/components/ServiceNavigation";
 
 interface Item {
@@ -25,6 +24,8 @@ interface Service {
 	started_at?: string;
 }
 
+type TimerMode = "countdown" | "countdown-to-time" | "elapsed";
+
 export default function ControllerPage() {
 	const params = useParams();
 	const serviceId = params.id as string;
@@ -34,17 +35,17 @@ export default function ControllerPage() {
 	const [currentTime, setCurrentTime] = useState(new Date());
 	const [showTechInfo, setShowTechInfo] = useState(false);
 
-	useEffect(() => {
-		fetchData();
-		const interval = setInterval(fetchData, 2000);
-		const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-		return () => {
-			clearInterval(interval);
-			clearInterval(timer);
-		};
-	}, [serviceId]);
+	// Total Timer State
+	const [totalTimerCollapsed, setTotalTimerCollapsed] = useState(true);
+	const [timerMode, setTimerMode] = useState<TimerMode>("elapsed");
+	const [timerStartTime, setTimerStartTime] = useState<Date | null>(null);
+	const [timerTargetTime, setTimerTargetTime] = useState<string>("");
+	const [timerDuration, setTimerDuration] = useState<number>(1800); // 30 minutes default
+	const [timerPaused, setTimerPaused] = useState(false);
+	const [timerOffset, setTimerOffset] = useState(0); // seconds to add/subtract
+	const timerStartRef = useRef<Date | null>(null);
 
-	const fetchData = async () => {
+	const fetchData = useCallback(async () => {
 		try {
 			const [serviceRes, itemsRes] = await Promise.all([
 				fetch(`/api/services/${serviceId}`),
@@ -56,15 +57,47 @@ export default function ControllerPage() {
 				const itemsData = await itemsRes.json();
 				setService(serviceData);
 				setItems(itemsData);
+
+				// Sync timer state from database
+				if (serviceData.total_timer_mode) {
+					setTimerMode(serviceData.total_timer_mode as TimerMode);
+				}
+				if (serviceData.total_timer_duration !== undefined) {
+					setTimerDuration(serviceData.total_timer_duration);
+				}
+				if (serviceData.total_timer_target_time) {
+					setTimerTargetTime(serviceData.total_timer_target_time);
+				}
+				if (serviceData.total_timer_offset !== undefined) {
+					setTimerOffset(serviceData.total_timer_offset);
+				}
+				if (serviceData.total_timer_paused !== undefined) {
+					setTimerPaused(serviceData.total_timer_paused === 1 || serviceData.total_timer_paused === true);
+				}
+				if (serviceData.total_timer_started_at) {
+					timerStartRef.current = new Date(serviceData.total_timer_started_at);
+				} else {
+					timerStartRef.current = null;
+				}
 			}
 		} catch (error) {
 			console.error("Error fetching data", error);
 		} finally {
 			setLoading(false);
 		}
-	};
+	}, [serviceId]);
 
-	const handleControl = async (action: string, payload: any = {}) => {
+	useEffect(() => {
+		fetchData();
+		const interval = setInterval(fetchData, 2000);
+		const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+		return () => {
+			clearInterval(interval);
+			clearInterval(timer);
+		};
+	}, [fetchData]);
+
+	const handleControl = async (action: string, payload: Record<string, unknown> = {}) => {
 		try {
 			await fetch(`/api/services/${serviceId}/control`, {
 				method: "POST",
@@ -90,6 +123,259 @@ export default function ControllerPage() {
 	const adjustTime = (seconds: number) => {
 		handleControl("update_time", { offset: seconds });
 	};
+
+	// Total Timer Functions
+	const startTimer = async () => {
+		if (!timerStartRef.current || timerPaused) {
+			// If resuming from pause, calculate the time we need to subtract to keep display consistent
+
+			if (timerPaused && timerStartRef.current) {
+				// We're resuming - adjust the offset so the display stays the same
+				const { display: currentDisplay } = calculateTotalTimer();
+
+				// Calculate what the total seconds value should be
+				let targetSeconds = 0;
+				if (timerMode === "elapsed") {
+					// Extract seconds from display (could be negative)
+					const isNegative = currentDisplay.startsWith("-");
+					const timeStr = currentDisplay.replace("-", "");
+					const parts = timeStr.split(":");
+					if (parts.length === 3) {
+						targetSeconds = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+					} else {
+						targetSeconds = parseInt(parts[0]) * 60 + parseInt(parts[1]);
+					}
+					if (isNegative) targetSeconds = -targetSeconds;
+				} else if (timerMode === "countdown") {
+					const isNegative = currentDisplay.startsWith("-");
+					const timeStr = currentDisplay.replace("-", "");
+					const parts = timeStr.split(":");
+					if (parts.length === 3) {
+						targetSeconds = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+					} else {
+						targetSeconds = parseInt(parts[0]) * 60 + parseInt(parts[1]);
+					}
+					if (isNegative) targetSeconds = -targetSeconds;
+				} else if (timerMode === "countdown-to-time" && timerTargetTime) {
+					const [hours, minutes] = timerTargetTime.split(":");
+					const target = new Date();
+					target.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+
+					const isNegative = currentDisplay.startsWith("-");
+					const timeStr = currentDisplay.replace("-", "");
+					const parts = timeStr.split(":");
+					if (parts.length === 3) {
+						targetSeconds = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+					} else {
+						targetSeconds = parseInt(parts[0]) * 60 + parseInt(parts[1]);
+					}
+					if (isNegative) targetSeconds = -targetSeconds;
+				}
+
+				// Set new start time and offset to match the current display
+				timerStartRef.current = currentTime;
+				let newOffset = targetSeconds;
+
+				// For countdown mode, adjust offset so remaining = timerDuration - (elapsed + offset) = targetSeconds
+				// Therefore: offset = timerDuration - targetSeconds
+				if (timerMode === "countdown") {
+					newOffset = timerDuration - targetSeconds;
+				}
+
+				setTimerOffset(newOffset);
+
+				setTimerPaused(false);
+				await handleControl("update_total_timer", {
+					timerStartedAt: currentTime.toISOString(),
+					timerOffset: newOffset,
+					timerPaused: false,
+				});
+			} else {
+				// Starting fresh - preserve any adjustments made before pressing play
+				timerStartRef.current = currentTime;
+
+				// For countdown mode, when starting fresh we need to convert the paused offset
+				// to a running offset. When paused: display = timerDuration + offset
+				// When running: display = timerDuration - (elapsed + offset)
+				// So we need: timerDuration - (0 + newOffset) = timerDuration + oldOffset
+				// Therefore: newOffset = -oldOffset
+				if (timerMode === "countdown") {
+					setTimerOffset(-timerOffset);
+					await handleControl("update_total_timer", {
+						timerStartedAt: currentTime.toISOString(),
+						timerOffset: -timerOffset,
+						timerPaused: false,
+					});
+				} else {
+					setTimerPaused(false);
+					await handleControl("update_total_timer", {
+						timerStartedAt: currentTime.toISOString(),
+						timerPaused: false,
+					});
+				}
+			}
+		}
+	};
+
+	const pauseTimer = async () => {
+		const newPausedState = !timerPaused;
+		setTimerPaused(newPausedState);
+
+		if (newPausedState && timerStartRef.current) {
+			// When pausing, capture the current displayed countdown value as the new reference point
+			const elapsed = Math.floor((currentTime.getTime() - timerStartRef.current.getTime()) / 1000);
+			let newOffset = timerOffset;
+
+			if (timerMode === "countdown") {
+				// For countdown: we want to freeze the display at its current value
+				// Current display = timerDuration - (elapsed + timerOffset)
+				// So we need: timerDuration + newOffset = timerDuration - (elapsed + timerOffset)
+				// Therefore: newOffset = -(elapsed + timerOffset)
+				newOffset = -(elapsed + timerOffset);
+			} else if (timerMode === "countdown-to-time") {
+				// For countdown-to-time, capture the time delta
+				newOffset = timerOffset + elapsed;
+			} else {
+				// For elapsed mode
+				newOffset = timerOffset + elapsed;
+			}
+
+			setTimerOffset(newOffset);
+
+			await handleControl("update_total_timer", {
+				timerOffset: newOffset,
+				timerPaused: true,
+			});
+		} else {
+			// When resuming, just mark as unpaused - startTimer will handle the logic
+			await handleControl("update_total_timer", {
+				timerPaused: false,
+			});
+		}
+	};
+
+	const resetTimer = async () => {
+		timerStartRef.current = null;
+		setTimerOffset(0);
+		setTimerPaused(false);
+		await handleControl("update_total_timer", {
+			timerStartedAt: null,
+			timerOffset: 0,
+			timerPaused: false,
+		});
+	};
+
+	const adjustTotalTimer = async (seconds: number) => {
+		let newOffset = timerOffset + seconds;
+
+		// In countdown mode when running, the offset effect is inverted
+		// because: remaining = timerDuration - (elapsed + offset)
+		if (timerMode === "countdown" && timerStartRef.current && !timerPaused) {
+			newOffset = timerOffset - seconds;
+		}
+
+		setTimerOffset(newOffset);
+		await handleControl("update_total_timer", {
+			timerOffset: newOffset,
+		});
+	};
+
+	const formatTime = (totalSeconds: number): string => {
+		const isNegative = totalSeconds < 0;
+		const absSeconds = Math.abs(totalSeconds);
+		const hours = Math.floor(absSeconds / 3600);
+		const minutes = Math.floor((absSeconds % 3600) / 60);
+		const seconds = Math.floor(absSeconds % 60);
+
+		const sign = isNegative ? "-" : "";
+		if (hours > 0) {
+			return `${sign}${hours}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+		}
+		return `${sign}${minutes}:${seconds.toString().padStart(2, "0")}`;
+	};
+
+	// Calculate total timer display
+	const calculateTotalTimer = (): { display: string; isOvertime: boolean } => {
+		if (!timerStartRef.current || timerPaused) {
+			if (timerMode === "countdown") {
+				return { display: formatTime(timerDuration + timerOffset), isOvertime: false };
+			} else if (timerMode === "countdown-to-time" && timerTargetTime) {
+				const [hours, minutes] = timerTargetTime.split(":");
+				const target = new Date();
+				target.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+				const diff = Math.floor((target.getTime() - currentTime.getTime()) / 1000);
+				return { display: formatTime(diff + timerOffset), isOvertime: diff < 0 };
+			} else if (timerMode === "elapsed" && timerStartTime) {
+				// Elapsed mode with start time logic
+				const now = currentTime;
+				const lastOccurrence = new Date(now);
+				lastOccurrence.setHours(timerStartTime.getHours(), timerStartTime.getMinutes(), 0, 0);
+
+				// If we haven't reached today's occurrence yet, check if we should countdown to it
+				if (lastOccurrence > now) {
+					const timeUntil = Math.floor((lastOccurrence.getTime() - now.getTime()) / 1000);
+					// If less than 1 hour ahead, show countdown
+					if (timeUntil < 3600) {
+						return { display: formatTime(-timeUntil + timerOffset), isOvertime: false };
+					}
+				}
+
+				// Otherwise, show elapsed time from the last occurrence
+				if (lastOccurrence > now) {
+					// Time hasn't reached yet and it's more than 1 hour away, use yesterday's occurrence
+					lastOccurrence.setDate(lastOccurrence.getDate() - 1);
+				}
+
+				const elapsed = Math.floor((now.getTime() - lastOccurrence.getTime()) / 1000);
+				return { display: formatTime(elapsed + timerOffset), isOvertime: false };
+			}
+			return { display: formatTime(timerOffset), isOvertime: false };
+		}
+
+		const elapsed = Math.floor((currentTime.getTime() - timerStartRef.current.getTime()) / 1000);
+		const adjustedTime = elapsed + timerOffset;
+
+		if (timerMode === "elapsed") {
+			if (timerStartTime) {
+				// Elapsed mode with start time logic
+				const now = currentTime;
+				const lastOccurrence = new Date(now);
+				lastOccurrence.setHours(timerStartTime.getHours(), timerStartTime.getMinutes(), 0, 0);
+
+				// If we haven't reached today's occurrence yet, check if we should countdown to it
+				if (lastOccurrence > now) {
+					const timeUntil = Math.floor((lastOccurrence.getTime() - now.getTime()) / 1000);
+					// If less than 1 hour ahead, show countdown
+					if (timeUntil < 3600) {
+						return { display: formatTime(-timeUntil + timerOffset), isOvertime: false };
+					}
+				}
+
+				// Otherwise, show elapsed time from the last occurrence
+				if (lastOccurrence > now) {
+					// Time hasn't reached yet and it's more than 1 hour away, use yesterday's occurrence
+					lastOccurrence.setDate(lastOccurrence.getDate() - 1);
+				}
+
+				const elapsedFromStart = Math.floor((now.getTime() - lastOccurrence.getTime()) / 1000);
+				return { display: formatTime(elapsedFromStart + timerOffset), isOvertime: false };
+			}
+			return { display: formatTime(adjustedTime), isOvertime: false };
+		} else if (timerMode === "countdown") {
+			const remaining = timerDuration - adjustedTime;
+			return { display: formatTime(remaining), isOvertime: remaining < 0 };
+		} else if (timerMode === "countdown-to-time" && timerTargetTime) {
+			const [hours, minutes] = timerTargetTime.split(":");
+			const target = new Date(timerStartRef.current);
+			target.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+			const remaining = Math.floor((target.getTime() - currentTime.getTime()) / 1000) + timerOffset;
+			return { display: formatTime(remaining), isOvertime: remaining < 0 };
+		}
+
+		return { display: "00:00", isOvertime: false };
+	};
+
+	const totalTimerResult = calculateTotalTimer();
 
 	if (loading) return <div className="p-8 text-center">Loading...</div>;
 	if (!service) return <div className="p-8 text-center">Service not found</div>;
@@ -164,6 +450,348 @@ export default function ControllerPage() {
 				}}
 				className="controller-main"
 			>
+				{/* TOTAL TIMER BOX */}
+				<section
+					style={{
+						backgroundColor: "var(--surface)",
+						borderRadius: "12px",
+						border: `2px solid ${totalTimerResult.isOvertime ? "var(--error)" : "var(--secondary)"}`,
+						overflow: "hidden",
+						transition: "all 0.3s ease",
+					}}
+				>
+					{/* Timer Header */}
+					<div
+						style={{
+							display: "flex",
+							justifyContent: "space-between",
+							alignItems: "center",
+							padding: "1rem",
+							borderBottom: totalTimerCollapsed ? "none" : "1px solid var(--border)",
+							cursor: "pointer",
+							backgroundColor: totalTimerCollapsed ? "transparent" : "rgba(3, 218, 198, 0.05)",
+						}}
+						onClick={() => setTotalTimerCollapsed(!totalTimerCollapsed)}
+					>
+						<div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+							<span
+								style={{
+									transform: totalTimerCollapsed ? "rotate(-90deg)" : "rotate(0deg)",
+									transition: "transform 0.3s ease",
+									fontSize: "1.2rem",
+									color: "var(--secondary)",
+								}}
+							>
+								▼
+							</span>
+							<h3
+								style={{
+									fontSize: "1rem",
+									fontWeight: "bold",
+									color: "var(--secondary)",
+									textTransform: "uppercase",
+									letterSpacing: "1px",
+								}}
+							>
+								Total Service Timer
+							</h3>
+						</div>
+						{totalTimerCollapsed && (
+							<div
+								style={{
+									fontSize: "1.5rem",
+									fontFamily: "monospace",
+									fontWeight: "bold",
+									color: totalTimerResult.isOvertime ? "var(--error)" : "var(--on-background)",
+								}}
+							>
+								{totalTimerResult.display}
+							</div>
+						)}
+					</div>
+
+					{/* Timer Content */}
+					{!totalTimerCollapsed && (
+						<div style={{ padding: "1.5rem", display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+							{/* Configuration Row */}
+							<div
+								style={{
+									display: "grid",
+									gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+									gap: "1rem",
+								}}
+							>
+								{/* Timer Mode Dropdown */}
+								<div>
+									<label
+										style={{
+											display: "block",
+											fontSize: "0.75rem",
+											opacity: 0.7,
+											marginBottom: "0.5rem",
+											textTransform: "uppercase",
+										}}
+									>
+										Timer Mode
+									</label>
+									<select
+										value={timerMode}
+										onChange={(e) => {
+											const newMode = e.target.value as TimerMode;
+											setTimerMode(newMode);
+											handleControl("update_total_timer", { timerMode: newMode });
+											timerStartRef.current = null;
+											setTimerStartTime(null);
+											setTimerOffset(0);
+											setTimerPaused(false);
+										}}
+										className="input"
+										style={{ width: "100%", cursor: "pointer" }}
+									>
+										<option value="elapsed">Elapsed Time (Up)</option>
+										<option value="countdown">Countdown (Duration)</option>
+										<option value="countdown-to-time">Countdown to Time</option>
+									</select>
+								</div>
+
+								{/* Time Configuration */}
+								<div>
+									<label
+										style={{
+											display: "block",
+											fontSize: "0.75rem",
+											opacity: 0.7,
+											marginBottom: "0.5rem",
+											textTransform: "uppercase",
+										}}
+									>
+										{timerMode === "countdown"
+											? "Duration"
+											: timerMode === "countdown-to-time"
+											? "Target Time"
+											: "Start Time (optional)"}
+									</label>
+									{timerMode === "countdown" ? (
+										<div style={{ display: "flex", gap: "0.5rem" }}>
+											<div style={{ flex: 1 }}>
+												<label
+													style={{
+														fontSize: "0.65rem",
+														opacity: 0.6,
+														display: "block",
+														marginBottom: "0.25rem",
+													}}
+												>
+													Minutes
+												</label>
+												<input
+													type="number"
+													value={Math.floor(timerDuration / 60)}
+													onChange={(e) => {
+														const minutes = parseInt(e.target.value || "0");
+														const seconds = timerDuration % 60;
+														const newDuration = minutes * 60 + seconds;
+														setTimerDuration(newDuration);
+														handleControl("update_total_timer", {
+															timerDuration: newDuration,
+														});
+													}}
+													className="input"
+													style={{ width: "100%" }}
+													min="0"
+												/>
+											</div>
+											<div style={{ flex: 1 }}>
+												<label
+													style={{
+														fontSize: "0.65rem",
+														opacity: 0.6,
+														display: "block",
+														marginBottom: "0.25rem",
+													}}
+												>
+													Seconds
+												</label>
+												<input
+													type="number"
+													value={timerDuration % 60}
+													onChange={(e) => {
+														const seconds = parseInt(e.target.value || "0");
+														const minutes = Math.floor(timerDuration / 60);
+														const newDuration = minutes * 60 + Math.min(seconds, 59);
+														setTimerDuration(newDuration);
+														handleControl("update_total_timer", {
+															timerDuration: newDuration,
+														});
+													}}
+													className="input"
+													style={{ width: "100%" }}
+													min="0"
+													max="59"
+												/>
+											</div>
+										</div>
+									) : timerMode === "countdown-to-time" ? (
+										<input
+											type="time"
+											value={timerTargetTime}
+											onChange={(e) => {
+												setTimerTargetTime(e.target.value);
+												handleControl("update_total_timer", {
+													timerTargetTime: e.target.value,
+												});
+											}}
+											className="input"
+											style={{ width: "100%" }}
+										/>
+									) : (
+										<input
+											type="time"
+											value={
+												timerStartTime
+													? `${timerStartTime
+															.getHours()
+															.toString()
+															.padStart(2, "0")}:${timerStartTime
+															.getMinutes()
+															.toString()
+															.padStart(2, "0")}`
+													: ""
+											}
+											onChange={(e) => {
+												if (e.target.value) {
+													const [hours, minutes] = e.target.value.split(":");
+													const date = new Date();
+													date.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+													setTimerStartTime(date);
+												} else {
+													setTimerStartTime(null);
+												}
+											}}
+											className="input"
+											style={{ width: "100%" }}
+										/>
+									)}
+								</div>
+							</div>
+
+							{/* Timer Display & Controls */}
+							<div
+								style={{
+									display: "flex",
+									alignItems: "center",
+									justifyContent: "center",
+									gap: "2rem",
+									padding: "2rem 0",
+									borderTop: "1px solid var(--border)",
+									borderBottom: "1px solid var(--border)",
+								}}
+								className="total-timer-display"
+							>
+								{/* Timer Display */}
+								<div
+									style={{
+										fontSize: "4rem",
+										fontFamily: "monospace",
+										fontWeight: "bold",
+										color: totalTimerResult.isOvertime ? "var(--error)" : "var(--secondary)",
+										lineHeight: 1,
+										textAlign: "center",
+									}}
+								>
+									{totalTimerResult.display}
+								</div>
+							</div>
+
+							{/* Control Buttons */}
+							<div
+								style={{
+									display: "flex",
+									justifyContent: "center",
+									alignItems: "center",
+									gap: "1rem",
+									flexWrap: "wrap",
+								}}
+								className="total-timer-controls"
+							>
+								<button
+									onClick={adjustTotalTimer.bind(null, 60)}
+									className="btn"
+									style={{
+										backgroundColor: "var(--surface)",
+										color: "var(--secondary)",
+										fontSize: "1rem",
+										padding: "0.75rem 1.5rem",
+										fontWeight: "bold",
+										border: "2px solid var(--secondary)",
+									}}
+								>
+									+1m
+								</button>
+								<button
+									onClick={adjustTotalTimer.bind(null, -60)}
+									className="btn"
+									style={{
+										backgroundColor: "var(--surface)",
+										color: "var(--secondary)",
+										fontSize: "1rem",
+										padding: "0.75rem 1.5rem",
+										fontWeight: "bold",
+										border: "2px solid var(--secondary)",
+									}}
+								>
+									-1m
+								</button>
+								<button
+									onClick={() => {
+										if (timerMode !== "countdown-to-time") {
+											if (timerStartRef.current && !timerPaused) {
+												pauseTimer();
+											} else {
+												startTimer();
+											}
+										}
+									}}
+									className="btn"
+									style={{
+										backgroundColor:
+											timerPaused || !timerStartRef.current
+												? "var(--secondary)"
+												: "var(--surface)",
+										color:
+											timerPaused || !timerStartRef.current
+												? "var(--on-primary)"
+												: "var(--secondary)",
+										fontSize: "1rem",
+										padding: "0.75rem 2rem",
+										fontWeight: "bold",
+										border: `2px solid var(--secondary)`,
+										opacity: timerMode === "countdown-to-time" ? 0.5 : 1,
+										cursor: timerMode === "countdown-to-time" ? "not-allowed" : "pointer",
+									}}
+									disabled={timerMode === "countdown-to-time"}
+								>
+									{timerPaused || !timerStartRef.current ? "▶ Play" : "⏸ Pause"}
+								</button>
+								<button
+									onClick={resetTimer}
+									className="btn"
+									style={{
+										backgroundColor: "var(--surface)",
+										color: "var(--error)",
+										fontSize: "1rem",
+										padding: "0.75rem 1.5rem",
+										fontWeight: "bold",
+										border: "2px solid var(--error)",
+									}}
+								>
+									Reset
+								</button>
+							</div>
+						</div>
+					)}
+				</section>
+
 				{/* TOP SECTION: ACTIVE ITEM & TIMER (Primary Focus) */}
 				<section
 					style={{
@@ -551,6 +1179,13 @@ export default function ControllerPage() {
 						.timer-buttons {
 							flex-direction: column !important;
 							gap: 0.5rem;
+						}
+						.total-timer-display {
+							flex-direction: column;
+							gap: 1rem !important;
+						}
+						.total-timer-controls {
+							justify-content: space-between !important;
 						}
 					}
 				`}</style>
