@@ -530,7 +530,7 @@ export default function ServiceEditor({ serviceId }: { serviceId: string }) {
 											<circle cx="11" cy="13" r="1.5" />
 										</svg>
 									</div>
-								</td>{" "}
+								</td>
 								<td style={{ padding: "1rem", opacity: 0.7 }}>{item.calculatedTime}</td>
 								<td style={{ padding: "1rem" }}>
 									<input

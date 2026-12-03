@@ -1,8 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  agentRules: false,
+  output: "standalone",
   reactCompiler: true,
+  experimental: {
+    agentUpgrade: false,
+  },
 };
 
 export default nextConfig;

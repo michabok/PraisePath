@@ -1,0 +1,12 @@
+services:
+  praisepath:
+    image: praisepath:latest
+    pull_policy: never
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - praisepath-data:/app/data
+
+volumes:
+  praisepath-data:
