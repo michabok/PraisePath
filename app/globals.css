@@ -113,10 +113,41 @@ tr:hover {
 	.container {
 		padding: 0 1rem;
 	}
+
+	.live-dashboard-with-mobile-nav {
+		padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+	}
 }
 
 @media (min-width: 871px) {
 	.mobile-only {
 		display: none !important;
+	}
+}
+
+/* Live Dashboard Fullscreen Clock & Sidebar Responsive Rules */
+.fullscreen-clock-bar {
+	display: flex;
+}
+
+.fullscreen-mobile-clock-topbar {
+	display: none !important;
+}
+
+.fullscreen-sidebar-clock-bar {
+	display: flex !important;
+}
+
+@media (max-width: 768px) {
+	.sidebar-column {
+		display: contents !important;
+	}
+
+	.fullscreen-sidebar-clock-bar {
+		display: none !important;
+	}
+
+	.fullscreen-mobile-clock-topbar {
+		display: flex !important;
 	}
 }

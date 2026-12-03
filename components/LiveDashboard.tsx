@@ -1,6 +1,6 @@
-﻿"use client";
+"use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, type CSSProperties } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -14,10 +14,13 @@ import {
 	ArrowUp,
 	ArrowDown,
 	Presentation,
+	Play,
+	SkipForward,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import ServiceNavigation from "./ServiceNavigation";
+import { calculateTotalTimer } from "@/lib/totalTimer";
 
 interface Item {
 	id: number;
@@ -38,6 +41,12 @@ interface Service {
 	start_time: string;
 	active_item_id?: number;
 	started_at?: string;
+	total_timer_mode?: string;
+	total_timer_started_at?: string;
+	total_timer_paused?: number | boolean;
+	total_timer_duration?: number;
+	total_timer_target_time?: string;
+	total_timer_offset?: number;
 }
 
 interface VisibleColumns {
@@ -58,12 +67,22 @@ interface LayoutSettings {
 	showCurrentItemDescription: boolean;
 	showCountdown: boolean;
 	showNextItemDuration: boolean;
+	showGlobalTimer?: boolean;
+	showTopBarSegmentTimer?: boolean;
+	showTopBarNextItem?: boolean;
+	showClock?: boolean;
+	showNextItemButton?: boolean;
 	fontSizeCurrentTitle: number;
 	fontSizeCurrentDesc: number;
 	fontSizeTimer: number;
 	fontSizeNextTitle: number;
 	fontSizeNextDesc: number;
 	fontSizeNextDuration: number;
+	fontSizeGlobalTimer?: number;
+	fontSizeTopBarSegmentTimer?: number;
+	fontSizeTopBarNextItem?: number;
+	fontSizeClock?: number;
+	fontSizeNextButton?: number;
 }
 
 export default function LiveDashboard({ serviceId }: { serviceId: string }) {
@@ -90,6 +109,12 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 	const [showCurrentItemDescription, setShowCurrentItemDescription] = useState(true);
 	const [showCountdown, setShowCountdown] = useState(true);
 	const [showNextItemDuration, setShowNextItemDuration] = useState(true);
+	const [showGlobalTimer, setShowGlobalTimer] = useState(false);
+	const [showTopBarSegmentTimer, setShowTopBarSegmentTimer] = useState(false);
+	const [showTopBarNextItem, setShowTopBarNextItem] = useState(false);
+	const [showClock, setShowClock] = useState(true);
+	const [showNextItemButton, setShowNextItemButton] = useState(false);
+	const [advancingNextItem, setAdvancingNextItem] = useState(false);
 	const [isFullscreen, setIsFullscreen] = useState(false);
 	const [isTimerOnly, setIsTimerOnly] = useState(false);
 
@@ -100,7 +125,13 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 	const [fontSizeNextTitle, setFontSizeNextTitle] = useState(2.5);
 	const [fontSizeNextDesc, setFontSizeNextDesc] = useState(1.25);
 	const [fontSizeNextDuration, setFontSizeNextDuration] = useState(1.25);
+	const [fontSizeGlobalTimer, setFontSizeGlobalTimer] = useState(1.5);
+	const [fontSizeTopBarSegmentTimer, setFontSizeTopBarSegmentTimer] = useState(1.5);
+	const [fontSizeTopBarNextItem, setFontSizeTopBarNextItem] = useState(1.15);
+	const [fontSizeClock, setFontSizeClock] = useState(1.5);
+	const [fontSizeNextButton, setFontSizeNextButton] = useState(1);
 	const [activeTab, setActiveTab] = useState<"visibility" | "fonts" | "share">("visibility");
+	const hasLoadedSettingsRef = useRef(false);
 
 	// Helper functions for layout encoding/decoding
 	const toBase64Url = (input: string) => btoa(input).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -120,12 +151,22 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 			showCurrentItemDescription,
 			showCountdown,
 			showNextItemDuration,
+			showGlobalTimer,
+			showTopBarSegmentTimer,
+			showTopBarNextItem,
+			showClock,
+			showNextItemButton,
 			fontSizeCurrentTitle,
 			fontSizeCurrentDesc,
 			fontSizeTimer,
 			fontSizeNextTitle,
 			fontSizeNextDesc,
 			fontSizeNextDuration,
+			fontSizeGlobalTimer,
+			fontSizeTopBarSegmentTimer,
+			fontSizeTopBarNextItem,
+			fontSizeClock,
+			fontSizeNextButton,
 		};
 		return toBase64Url(JSON.stringify(settings));
 	};
@@ -252,6 +293,11 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 				if (layoutSettings.showNextItemDuration !== undefined) {
 					setShowNextItemDuration(layoutSettings.showNextItemDuration);
 				}
+				setShowGlobalTimer(layoutSettings.showGlobalTimer ?? false);
+				setShowTopBarSegmentTimer(layoutSettings.showTopBarSegmentTimer ?? false);
+				setShowTopBarNextItem(layoutSettings.showTopBarNextItem ?? false);
+				setShowClock(layoutSettings.showClock ?? true);
+				setShowNextItemButton(layoutSettings.showNextItemButton ?? false);
 				if (layoutSettings.fontSizeCurrentTitle !== undefined)
 					setFontSizeCurrentTitle(layoutSettings.fontSizeCurrentTitle);
 				if (layoutSettings.fontSizeCurrentDesc !== undefined)
@@ -262,6 +308,12 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 				if (layoutSettings.fontSizeNextDesc !== undefined) setFontSizeNextDesc(layoutSettings.fontSizeNextDesc);
 				if (layoutSettings.fontSizeNextDuration !== undefined)
 					setFontSizeNextDuration(layoutSettings.fontSizeNextDuration);
+				setFontSizeGlobalTimer(layoutSettings.fontSizeGlobalTimer ?? 1.5);
+				setFontSizeTopBarSegmentTimer(layoutSettings.fontSizeTopBarSegmentTimer ?? 1.5);
+				setFontSizeTopBarNextItem(layoutSettings.fontSizeTopBarNextItem ?? 1.15);
+				setFontSizeClock(layoutSettings.fontSizeClock ?? 1.5);
+				setFontSizeNextButton(layoutSettings.fontSizeNextButton ?? 1);
+				hasLoadedSettingsRef.current = true;
 				return; // Skip localStorage loading
 			}
 		}
@@ -285,6 +337,42 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 			}
 		}
 
+		let hasExtraFonts = false;
+		const savedExtra = localStorage.getItem("praisepath-live-extra-settings");
+		if (savedExtra) {
+			try {
+				const parsed = JSON.parse(savedExtra);
+				if (parsed.showGlobalTimer !== undefined) setShowGlobalTimer(parsed.showGlobalTimer);
+				if (parsed.showTopBarSegmentTimer !== undefined)
+					setShowTopBarSegmentTimer(parsed.showTopBarSegmentTimer);
+				if (parsed.showTopBarNextItem !== undefined) setShowTopBarNextItem(parsed.showTopBarNextItem);
+				if (parsed.showClock !== undefined) setShowClock(parsed.showClock);
+				if (parsed.showNextItemButton !== undefined) setShowNextItemButton(parsed.showNextItemButton);
+				if (parsed.fontSizeGlobalTimer !== undefined) {
+					setFontSizeGlobalTimer(parsed.fontSizeGlobalTimer);
+					hasExtraFonts = true;
+				}
+				if (parsed.fontSizeTopBarSegmentTimer !== undefined) {
+					setFontSizeTopBarSegmentTimer(parsed.fontSizeTopBarSegmentTimer);
+					hasExtraFonts = true;
+				}
+				if (parsed.fontSizeTopBarNextItem !== undefined) {
+					setFontSizeTopBarNextItem(parsed.fontSizeTopBarNextItem);
+					hasExtraFonts = true;
+				}
+				if (parsed.fontSizeClock !== undefined) {
+					setFontSizeClock(parsed.fontSizeClock);
+					hasExtraFonts = true;
+				}
+				if (parsed.fontSizeNextButton !== undefined) {
+					setFontSizeNextButton(parsed.fontSizeNextButton);
+					hasExtraFonts = true;
+				}
+			} catch (e) {
+				console.error("Failed to load extra live settings", e);
+			}
+		}
+
 		// Auto-hide sidebar and set smaller fonts on mobile
 		if (window.innerWidth <= 768) {
 			setShowSidebar(false);
@@ -294,7 +382,15 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 			setFontSizeNextTitle(1.5);
 			setFontSizeNextDesc(1);
 			setFontSizeNextDuration(1);
+			if (!hasExtraFonts) {
+				setFontSizeGlobalTimer(1.1);
+				setFontSizeTopBarSegmentTimer(1.1);
+				setFontSizeTopBarNextItem(0.95);
+				setFontSizeClock(1.1);
+				setFontSizeNextButton(0.9);
+			}
 		}
+		hasLoadedSettingsRef.current = true;
 	}, [searchParams]);
 
 	// Save settings to localStorage when they change
@@ -305,6 +401,36 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 	useEffect(() => {
 		localStorage.setItem("praisepath-live-next-description", JSON.stringify(showNextItemDescription));
 	}, [showNextItemDescription]);
+
+	useEffect(() => {
+		if (!hasLoadedSettingsRef.current) return;
+		localStorage.setItem(
+			"praisepath-live-extra-settings",
+			JSON.stringify({
+				showGlobalTimer,
+				showTopBarSegmentTimer,
+				showTopBarNextItem,
+				showClock,
+				showNextItemButton,
+				fontSizeGlobalTimer,
+				fontSizeTopBarSegmentTimer,
+				fontSizeTopBarNextItem,
+				fontSizeClock,
+				fontSizeNextButton,
+			})
+		);
+	}, [
+		showGlobalTimer,
+		showTopBarSegmentTimer,
+		showTopBarNextItem,
+		showClock,
+		showNextItemButton,
+		fontSizeGlobalTimer,
+		fontSizeTopBarSegmentTimer,
+		fontSizeTopBarNextItem,
+		fontSizeClock,
+		fontSizeNextButton,
+	]);
 
 	useEffect(() => {
 		fetchData();
@@ -396,6 +522,38 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 		timerDisplay = "--:--";
 	}
 
+	const totalTimerResult = calculateTotalTimer({
+		mode: service?.total_timer_mode,
+		duration: service?.total_timer_duration,
+		targetTime: service?.total_timer_target_time,
+		offset: service?.total_timer_offset,
+		paused: service?.total_timer_paused,
+		startedAt: service?.total_timer_started_at,
+		now: currentTime,
+	});
+	const isTotalTimerPaused =
+		(service?.total_timer_paused === 1 || service?.total_timer_paused === true) &&
+		Boolean(service?.total_timer_started_at);
+
+	const handleStartNextItem = async () => {
+		if (!nextItem || advancingNextItem) return;
+		setAdvancingNextItem(true);
+		try {
+			const res = await fetch(`/api/services/${serviceId}/control`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ action: "start_item", itemId: nextItem.id }),
+			});
+			if (res.ok) {
+				await fetchData();
+			}
+		} catch (error) {
+			console.error("Error advancing to next item", error);
+		} finally {
+			setAdvancingNextItem(false);
+		}
+	};
+
 	const resetSettings = () => {
 		setVisibleColumns({
 			audio: true,
@@ -407,6 +565,11 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 		setShowCurrentItemDescription(true);
 		setShowCountdown(true);
 		setShowNextItemDuration(true);
+		setShowGlobalTimer(false);
+		setShowTopBarSegmentTimer(false);
+		setShowTopBarNextItem(false);
+		setShowClock(true);
+		setShowNextItemButton(false);
 
 		// Reset font sizes (check for mobile)
 		if (window.innerWidth <= 768) {
@@ -416,6 +579,11 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 			setFontSizeNextTitle(1.5);
 			setFontSizeNextDesc(1);
 			setFontSizeNextDuration(1);
+			setFontSizeGlobalTimer(1.1);
+			setFontSizeTopBarSegmentTimer(1.1);
+			setFontSizeTopBarNextItem(0.95);
+			setFontSizeClock(1.1);
+			setFontSizeNextButton(0.9);
 		} else {
 			setFontSizeCurrentTitle(4);
 			setFontSizeCurrentDesc(2);
@@ -423,6 +591,11 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 			setFontSizeNextTitle(2.5);
 			setFontSizeNextDesc(1.25);
 			setFontSizeNextDuration(1.25);
+			setFontSizeGlobalTimer(1.5);
+			setFontSizeTopBarSegmentTimer(1.5);
+			setFontSizeTopBarNextItem(1.15);
+			setFontSizeClock(1.5);
+			setFontSizeNextButton(1);
 		}
 	};
 
@@ -521,11 +694,211 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 		);
 	};
 
+	const renderNextItemButton = () => {
+		if (!showNextItemButton || !nextItem) return null;
+
+		return (
+			<button
+				onClick={handleStartNextItem}
+				disabled={advancingNextItem}
+				style={{
+					display: "inline-flex",
+					alignItems: "center",
+					gap: "0.5rem",
+					padding: "0.5rem 1rem",
+					minHeight: "40px",
+					borderRadius: "8px",
+					border: "none",
+					backgroundColor: "var(--secondary)",
+					color: "#000",
+					fontWeight: "bold",
+					fontSize: `${fontSizeNextButton}rem`,
+					cursor: advancingNextItem ? "wait" : "pointer",
+					opacity: advancingNextItem ? 0.7 : 1,
+					whiteSpace: "nowrap",
+					flexShrink: 0,
+				}}
+				title={currentItem ? `Start next: ${nextItem.title}` : `Start first: ${nextItem.title}`}
+			>
+				{currentItem ? <SkipForward size={18} /> : <Play size={18} />}
+				<span>{currentItem ? "Next Item" : "Start First Item"}</span>
+			</button>
+		);
+	};
+
+	const renderNextItemSection = (extraStyle: CSSProperties) => {
+		const hasButton = showNextItemButton && Boolean(nextItem);
+		return (
+			<section
+				style={{
+					backgroundColor: "#121212",
+					borderRadius: "16px",
+					padding: "1.5rem",
+					display: "flex",
+					flexDirection: "column",
+					justifyContent: "flex-start",
+					alignItems: "center",
+					border: "1px solid #333",
+					overflow: "auto",
+					...extraStyle,
+				}}
+			>
+				<div
+					style={{
+						width: "100%",
+						display: "flex",
+						alignItems: "center",
+						justifyContent: hasButton ? "space-between" : "center",
+						gap: "0.75rem",
+						flexWrap: "wrap",
+						marginBottom: "0.75rem",
+					}}
+				>
+					<h2
+						style={{
+							color: "var(--secondary)",
+							textTransform: "uppercase",
+							letterSpacing: "2px",
+							fontSize: "1.2rem",
+							margin: 0,
+						}}
+					>
+						Next Item
+					</h2>
+					{renderNextItemButton()}
+				</div>
+				{nextItem ? (
+					<>
+						<div
+							style={{
+								fontSize: `${fontSizeNextTitle}rem`,
+								fontWeight: "bold",
+								textAlign: "center",
+								lineHeight: 1.2,
+								wordWrap: "break-word",
+								overflowWrap: "break-word",
+								maxWidth: "100%",
+							}}
+						>
+							{nextItem.title}
+						</div>
+						{showNextItemDescription && (
+							<div
+								style={{
+									fontSize: `${fontSizeNextDesc}rem`,
+									opacity: 0.7,
+									marginTop: "0.75rem",
+									textAlign: "center",
+									wordWrap: "break-word",
+									overflowWrap: "break-word",
+									maxWidth: "100%",
+								}}
+							>
+								<ReactMarkdown
+									remarkPlugins={[remarkGfm]}
+									components={{
+										p: (props) => <p style={{ margin: 0 }} {...props} />,
+										ul: (props) => (
+											<ul
+												style={{
+													margin: "0.5rem 0 0",
+													paddingLeft: "1.25rem",
+													textAlign: "left",
+												}}
+												{...props}
+											/>
+										),
+										ol: (props) => (
+											<ol
+												style={{
+													margin: "0.5rem 0 0",
+													paddingLeft: "1.25rem",
+													textAlign: "left",
+												}}
+												{...props}
+											/>
+										),
+										li: (props) => <li style={{ marginBottom: "0.25rem" }} {...props} />,
+										strong: (props) => <strong style={{ fontWeight: 700 }} {...props} />,
+									}}
+								>
+									{nextItem.description || ""}
+								</ReactMarkdown>
+							</div>
+						)}
+						{showNextItemDuration && (
+							<div
+								style={{
+									marginTop: "1.5rem",
+									fontSize: `${fontSizeNextDuration}rem`,
+									opacity: 0.5,
+								}}
+							>
+								Duration: {Math.floor(nextItem.duration / 60)}:
+								{(nextItem.duration % 60).toString().padStart(2, "0")}
+							</div>
+						)}
+						{renderTechnicalInfo(nextItem)}
+					</>
+				) : (
+					<div style={{ fontSize: "1.5rem", opacity: 0.5 }}>End of Service</div>
+				)}
+			</section>
+		);
+	};
+
+	const renderFullscreenClockBar = (className?: string, extraStyle?: CSSProperties) => (
+		<div
+			className={className ? `fullscreen-clock-bar ${className}` : "fullscreen-clock-bar"}
+			style={{
+				alignItems: "center",
+				justifyContent: "space-between",
+				gap: "0.75rem",
+				backgroundColor: "#161616",
+				border: "1px solid rgba(255, 255, 255, 0.12)",
+				flexShrink: 0,
+				...extraStyle,
+			}}
+		>
+			<div
+				style={{
+					fontSize: `${fontSizeClock}rem`,
+					fontFamily: "monospace",
+					fontWeight: "bold",
+					lineHeight: 1.1,
+				}}
+			>
+				{currentTime.toLocaleTimeString()}
+			</div>
+			<button
+				onClick={toggleFullscreen}
+				style={{
+					background: "rgba(255, 255, 255, 0.1)",
+					border: "1px solid rgba(255, 255, 255, 0.2)",
+					borderRadius: "8px",
+					padding: "0.4rem 0.65rem",
+					color: "white",
+					cursor: "pointer",
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "center",
+					flexShrink: 0,
+				}}
+				title="Exit fullscreen"
+			>
+				<X size={20} />
+			</button>
+		</div>
+	);
+
+	const hasExtendedTopBar = showGlobalTimer || showTopBarSegmentTimer || showTopBarNextItem;
+
 	if (loading) return <div className="container">Loading...</div>;
 	if (!service) return <div className="container">Service not found</div>;
 
 	return (
 		<div
+			className={!isFullscreen && !isTimerOnly ? "live-dashboard-with-mobile-nav" : undefined}
 			style={{
 				height: "100dvh",
 				width: "100vw",
@@ -557,7 +930,18 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 							<div style={{ fontSize: "1.5rem", fontWeight: "bold" }}>{service.title}</div>
 						</div>
 						<div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-							<div style={{ fontSize: "1.5rem" }}>{currentTime.toLocaleTimeString()}</div>
+							{!hasExtendedTopBar && showClock && (
+								<div
+									style={{
+										fontSize: `${fontSizeClock}rem`,
+										fontFamily: "monospace",
+										fontWeight: "bold",
+										lineHeight: 1.1,
+									}}
+								>
+									{currentTime.toLocaleTimeString()}
+								</div>
+							)}
 							<button
 								onClick={toggleFullscreen}
 								style={{
@@ -679,7 +1063,18 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 					>
 						<div style={{ display: "flex", flexDirection: "column" }}>
 							<div style={{ fontSize: "1.2rem", fontWeight: "bold" }}>{service.title}</div>
-							<div style={{ fontSize: "0.9rem", opacity: 0.7 }}>{currentTime.toLocaleTimeString()}</div>
+							{!hasExtendedTopBar && showClock && (
+								<div
+									style={{
+										fontSize: `${fontSizeClock}rem`,
+										fontFamily: "monospace",
+										opacity: 0.75,
+										lineHeight: 1.2,
+									}}
+								>
+									{currentTime.toLocaleTimeString()}
+								</div>
+							)}
 						</div>
 						<button
 							onClick={() => setShowSidebar(true)}
@@ -698,7 +1093,7 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 							<List size={24} />
 						</button>
 					</header>
-					<div className="mobile-only" style={{ marginBottom: "1rem", flexShrink: 0 }}>
+					<div className="mobile-only" style={{ flexShrink: 0 }}>
 						<ServiceNavigation serviceId={serviceId} mode="live" />
 					</div>
 				</>
@@ -771,7 +1166,7 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 				</div>
 			) : (
 				<>
-					{isFullscreen && (
+					{isFullscreen && !hasExtendedTopBar && !showClock && (
 						<button
 							onClick={toggleFullscreen}
 							style={{
@@ -781,18 +1176,196 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 								background: "rgba(255, 255, 255, 0.1)",
 								border: "1px solid rgba(255, 255, 255, 0.2)",
 								borderRadius: "8px",
-								padding: "0.5rem 1rem",
+								padding: "0.5rem 0.75rem",
 								color: "white",
 								cursor: "pointer",
-								fontSize: "1.5rem",
+								display: "flex",
 								alignItems: "center",
-								gap: "0.5rem",
-								zIndex: 1000,
+								justifyContent: "center",
+								zIndex: 2100,
 							}}
 							title="Exit fullscreen"
 						>
 							<X size={24} />
 						</button>
+					)}
+
+					{isFullscreen &&
+						!hasExtendedTopBar &&
+						showClock &&
+						renderFullscreenClockBar(showSidebar ? "fullscreen-mobile-clock-topbar" : undefined, {
+							borderRadius: "12px",
+							padding: "0.45rem 0.85rem",
+							margin: "0.6rem 0.75rem 0.5rem 0.75rem",
+						})}
+
+					{hasExtendedTopBar && (
+						<div
+							style={{
+								display: "flex",
+								alignItems: "center",
+								justifyContent: "space-between",
+								gap: "0.65rem 1.25rem",
+								flexWrap: "wrap",
+								backgroundColor: "#161616",
+								border: "1px solid rgba(255, 255, 255, 0.12)",
+								borderRadius: "12px",
+								padding: "0.45rem 0.85rem",
+								margin: isFullscreen ? "0.6rem 0.75rem 0.5rem 0.75rem" : "0 0 0.65rem 0",
+								flexShrink: 0,
+							}}
+						>
+							<div
+								style={{
+									display: "flex",
+									alignItems: "center",
+									gap: "0.65rem 1.5rem",
+									flexWrap: "wrap",
+									minWidth: 0,
+									flex: 1,
+								}}
+							>
+								{showGlobalTimer && (
+									<div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>
+										<span
+											style={{
+												fontSize: "0.7rem",
+												textTransform: "uppercase",
+												letterSpacing: "1px",
+												opacity: 0.65,
+											}}
+										>
+											Global
+										</span>
+										<span
+											style={{
+												fontSize: `${fontSizeGlobalTimer}rem`,
+												fontFamily: "monospace",
+												fontWeight: "bold",
+												lineHeight: 1.1,
+												color: totalTimerResult.isOvertime
+													? "var(--error)"
+													: "var(--secondary)",
+											}}
+										>
+											{totalTimerResult.display}
+										</span>
+										{isTotalTimerPaused && (
+											<span
+												style={{
+													fontSize: "0.7rem",
+													opacity: 0.6,
+													textTransform: "uppercase",
+												}}
+											>
+												Paused
+											</span>
+										)}
+									</div>
+								)}
+								{showTopBarSegmentTimer && (
+									<div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>
+										<span
+											style={{
+												fontSize: "0.7rem",
+												textTransform: "uppercase",
+												letterSpacing: "1px",
+												opacity: 0.65,
+											}}
+										>
+											Segment
+										</span>
+										<span
+											style={{
+												fontSize: `${fontSizeTopBarSegmentTimer}rem`,
+												fontFamily: "monospace",
+												fontWeight: "bold",
+												lineHeight: 1.1,
+												color: timerColor,
+											}}
+										>
+											{timerDisplay}
+										</span>
+									</div>
+								)}
+								{showTopBarNextItem && (
+									<div
+										style={{
+											display: "flex",
+											alignItems: "center",
+											gap: "0.6rem",
+											minWidth: 0,
+											flexWrap: "wrap",
+										}}
+									>
+										<span
+											style={{
+												fontSize: "0.7rem",
+												textTransform: "uppercase",
+												letterSpacing: "1px",
+												opacity: 0.65,
+											}}
+										>
+											Next
+										</span>
+										<span
+											style={{
+												fontSize: `${fontSizeTopBarNextItem}rem`,
+												fontWeight: 600,
+												lineHeight: 1.2,
+												wordBreak: "break-word",
+											}}
+										>
+											{nextItem ? nextItem.title : "End of Service"}
+										</span>
+										{viewMode === "current-only" && renderNextItemButton()}
+									</div>
+								)}
+							</div>
+							{(showClock || isFullscreen) && (
+								<div
+									style={{
+										display: "flex",
+										alignItems: "center",
+										gap: "0.75rem",
+										marginLeft: "auto",
+										flexShrink: 0,
+									}}
+								>
+									{showClock && (
+										<div
+											style={{
+												fontSize: `${fontSizeClock}rem`,
+												fontFamily: "monospace",
+												fontWeight: "bold",
+												lineHeight: 1.1,
+											}}
+										>
+											{currentTime.toLocaleTimeString()}
+										</div>
+									)}
+									{isFullscreen && (
+										<button
+											onClick={toggleFullscreen}
+											style={{
+												background: "rgba(255, 255, 255, 0.1)",
+												border: "1px solid rgba(255, 255, 255, 0.2)",
+												borderRadius: "8px",
+												padding: "0.4rem 0.6rem",
+												color: "white",
+												cursor: "pointer",
+												display: "flex",
+												alignItems: "center",
+												justifyContent: "center",
+											}}
+											title="Exit fullscreen"
+										>
+											<X size={20} />
+										</button>
+									)}
+								</div>
+							)}
+						</div>
 					)}
 
 					<main
@@ -827,17 +1400,40 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 									height: viewMode === "current-only" ? "100%" : `${currentItemHeight}%`,
 								}}
 							>
-								<h2
-									style={{
-										color: "var(--primary)",
-										marginBottom: "1rem",
-										textTransform: "uppercase",
-										letterSpacing: "2px",
-										fontSize: "1.2rem",
-									}}
-								>
-									Current Item
-								</h2>
+								{(() => {
+									const hasCurrentHeaderNextBtn =
+										viewMode === "current-only" &&
+										!showTopBarNextItem &&
+										showNextItemButton &&
+										Boolean(nextItem);
+
+									return (
+										<div
+											style={{
+												width: "100%",
+												display: "flex",
+												alignItems: "center",
+												justifyContent: hasCurrentHeaderNextBtn ? "space-between" : "center",
+												gap: "0.75rem",
+												flexWrap: "wrap",
+												marginBottom: "1rem",
+											}}
+										>
+											<h2
+												style={{
+													color: "var(--primary)",
+													margin: 0,
+													textTransform: "uppercase",
+													letterSpacing: "2px",
+													fontSize: "1.2rem",
+												}}
+											>
+												Current Item
+											</h2>
+											{hasCurrentHeaderNextBtn && renderNextItemButton()}
+										</div>
+									);
+								})()}
 								{currentItem ? (
 									<>
 										<div
@@ -1006,244 +1602,54 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 									)}
 
 									{/* Next Item Box */}
-									<section
-										style={{
-											flex: 1,
-											backgroundColor: "#121212",
-											borderRadius: "16px",
-											padding: "1.5rem",
-											display: "flex",
-											flexDirection: "column",
-											justifyContent: "flex-start",
-											alignItems: "center",
-											border: "1px solid #333",
-											overflow: "auto",
-										}}
-									>
-										<h2
-											style={{
-												color: "var(--secondary)",
-												marginBottom: "0.75rem",
-												textTransform: "uppercase",
-												letterSpacing: "2px",
-												fontSize: "1.2rem",
-											}}
-										>
-											Next Item
-										</h2>
-										{nextItem ? (
-											<>
-												<div
-													style={{
-														fontSize: `${fontSizeNextTitle}rem`,
-														fontWeight: "bold",
-														textAlign: "center",
-														lineHeight: 1.2,
-														wordWrap: "break-word",
-														overflowWrap: "break-word",
-														maxWidth: "100%",
-													}}
-												>
-													{nextItem.title}
-												</div>
-												{showNextItemDescription && (
-													<div
-														style={{
-															fontSize: `${fontSizeNextDesc}rem`,
-															opacity: 0.7,
-															marginTop: "0.75rem",
-															textAlign: "center",
-															wordWrap: "break-word",
-															overflowWrap: "break-word",
-															maxWidth: "100%",
-														}}
-													>
-														<ReactMarkdown
-															remarkPlugins={[remarkGfm]}
-															components={{
-																p: (props) => <p style={{ margin: 0 }} {...props} />,
-																ul: (props) => (
-																	<ul
-																		style={{
-																			margin: "0.5rem 0 0",
-																			paddingLeft: "1.25rem",
-																			textAlign: "left",
-																		}}
-																		{...props}
-																	/>
-																),
-																ol: (props) => (
-																	<ol
-																		style={{
-																			margin: "0.5rem 0 0",
-																			paddingLeft: "1.25rem",
-																			textAlign: "left",
-																		}}
-																		{...props}
-																	/>
-																),
-																li: (props) => (
-																	<li
-																		style={{ marginBottom: "0.25rem" }}
-																		{...props}
-																	/>
-																),
-																strong: (props) => (
-																	<strong style={{ fontWeight: 700 }} {...props} />
-																),
-															}}
-														>
-															{nextItem.description || ""}
-														</ReactMarkdown>
-													</div>
-												)}
-												{showNextItemDuration && (
-													<div
-														style={{
-															marginTop: "1.5rem",
-															fontSize: `${fontSizeNextDuration}rem`,
-															opacity: 0.5,
-														}}
-													>
-														Duration: {Math.floor(nextItem.duration / 60)}:
-														{(nextItem.duration % 60).toString().padStart(2, "0")}
-													</div>
-												)}
-												{renderTechnicalInfo(nextItem)}
-											</>
-										) : (
-											<div style={{ fontSize: "1.5rem", opacity: 0.5 }}>End of Service</div>
-										)}
-									</section>
+									{renderNextItemSection({ flex: 1 })}
 								</div>
 							)}
 
 							{/* Next Item - Default mode vertical layout */}
-							{viewMode === "default" && (
-								<section
-									style={{
-										flex: `0 0 calc(${100 - currentItemHeight}% - 8px)`,
-										backgroundColor: "#121212",
-										borderRadius: "16px",
-										padding: "1.5rem",
-										display: "flex",
-										flexDirection: "column",
-										justifyContent: "flex-start",
-										alignItems: "center",
-										border: "1px solid #333",
-										overflow: "auto",
-										height: `calc(${100 - currentItemHeight}% - 8px)`,
-									}}
-								>
-									<h2
-										style={{
-											color: "var(--secondary)",
-											marginBottom: "0.75rem",
-											textTransform: "uppercase",
-											letterSpacing: "2px",
-											fontSize: "1.2rem",
-										}}
-									>
-										Next Item
-									</h2>
-									{nextItem ? (
-										<>
-											<div
-												style={{
-													fontSize: `${fontSizeNextTitle}rem`,
-													fontWeight: "bold",
-													textAlign: "center",
-													lineHeight: 1.2,
-													wordWrap: "break-word",
-													overflowWrap: "break-word",
-													maxWidth: "100%",
-												}}
-											>
-												{nextItem.title}
-											</div>
-											{showNextItemDescription && (
-												<div
-													style={{
-														fontSize: `${fontSizeNextDesc}rem`,
-														opacity: 0.7,
-														marginTop: "0.75rem",
-														textAlign: "center",
-														wordWrap: "break-word",
-														overflowWrap: "break-word",
-														maxWidth: "100%",
-													}}
-												>
-													<ReactMarkdown
-														remarkPlugins={[remarkGfm]}
-														components={{
-															p: (props) => <p style={{ margin: 0 }} {...props} />,
-															ul: (props) => (
-																<ul
-																	style={{
-																		margin: "0.5rem 0 0",
-																		paddingLeft: "1.25rem",
-																		textAlign: "left",
-																	}}
-																	{...props}
-																/>
-															),
-															ol: (props) => (
-																<ol
-																	style={{
-																		margin: "0.5rem 0 0",
-																		paddingLeft: "1.25rem",
-																		textAlign: "left",
-																	}}
-																	{...props}
-																/>
-															),
-															li: (props) => (
-																<li style={{ marginBottom: "0.25rem" }} {...props} />
-															),
-															strong: (props) => (
-																<strong style={{ fontWeight: 700 }} {...props} />
-															),
-														}}
-													>
-														{nextItem.description || ""}
-													</ReactMarkdown>
-												</div>
-											)}
-											{showNextItemDuration && (
-												<div
-													style={{
-														marginTop: "1.5rem",
-														fontSize: `${fontSizeNextDuration}rem`,
-														opacity: 0.5,
-													}}
-												>
-													Duration: {Math.floor(nextItem.duration / 60)}:
-													{(nextItem.duration % 60).toString().padStart(2, "0")}
-												</div>
-											)}
-											{renderTechnicalInfo(nextItem)}
-										</>
-									) : (
-										<div style={{ fontSize: "1.5rem", opacity: 0.5 }}>End of Service</div>
-									)}
-								</section>
-							)}
+							{viewMode === "default" &&
+								renderNextItemSection({
+									flex: `0 0 calc(${100 - currentItemHeight}% - 8px)`,
+									height: `calc(${100 - currentItemHeight}% - 8px)`,
+								})}
 						</div>
 
-						{/* Right Sidebar - Upcoming Items */}
-						<aside
-							className={`upcoming-sidebar ${showSidebar ? "visible" : ""}`}
+						{/* Right Sidebar Column */}
+						<div
+							className="sidebar-column"
 							style={{
 								width: "350px",
-								backgroundColor: "#1a1a1a",
-								borderRadius: "16px",
-								padding: "1.5rem",
 								display: showSidebar ? "flex" : "none",
 								flexDirection: "column",
-								border: "1px solid rgba(255, 255, 255, 0.1)",
-								overflow: "hidden",
+								gap: "1rem",
+								minHeight: 0,
 							}}
 						>
+							{isFullscreen &&
+								!hasExtendedTopBar &&
+								showClock &&
+								showSidebar &&
+								renderFullscreenClockBar("fullscreen-sidebar-clock-bar", {
+									borderRadius: "16px",
+									padding: "0.75rem 1.25rem",
+								})}
+
+							{/* Right Sidebar - Upcoming Items */}
+							<aside
+								className={`upcoming-sidebar ${showSidebar ? "visible" : ""}`}
+								style={{
+									flex: 1,
+									minHeight: 0,
+									width: "100%",
+									backgroundColor: "#1a1a1a",
+									borderRadius: "16px",
+									padding: "1.5rem",
+									display: showSidebar ? "flex" : "none",
+									flexDirection: "column",
+									border: "1px solid rgba(255, 255, 255, 0.1)",
+									overflow: "hidden",
+								}}
+							>
 							<div
 								className="mobile-only"
 								style={{
@@ -1459,6 +1865,7 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 								})()}
 							</div>
 						</aside>
+						</div>
 
 						<style jsx>{`
 							@media (max-width: 768px) {
@@ -1467,7 +1874,9 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 									padding: 0 !important;
 									gap: 0 !important;
 									overflow: hidden !important;
-									height: 100% !important;
+									flex: 1 1 0% !important;
+									min-height: 0 !important;
+									height: auto !important;
 								}
 								.live-content-area {
 									overflow: hidden !important;
@@ -1511,7 +1920,7 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 						display: "flex",
 						alignItems: "center",
 						justifyContent: "center",
-						zIndex: 1000,
+						zIndex: 2100,
 					}}
 					onClick={() => setShowSettings(false)}
 				>
@@ -1741,6 +2150,66 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 											<span style={{ fontSize: "1.1rem" }}>Show next item duration</span>
 										</label>
 									</div>
+									<div
+										style={{
+											marginBottom: "1.5rem",
+											paddingTop: "1rem",
+											borderTop: "1px solid rgba(255, 255, 255, 0.1)",
+										}}
+									>
+										<p style={{ opacity: 0.7, marginBottom: "1rem" }}>Top bar & controls:</p>
+										{[
+											{
+												label: "Show global timer in top bar",
+												checked: showGlobalTimer,
+												onChange: setShowGlobalTimer,
+											},
+											{
+												label: "Show segment timer in top bar",
+												checked: showTopBarSegmentTimer,
+												onChange: setShowTopBarSegmentTimer,
+											},
+											{
+												label: "Show next item in top bar",
+												checked: showTopBarNextItem,
+												onChange: setShowTopBarNextItem,
+											},
+											{
+												label: "Show clock",
+												checked: showClock,
+												onChange: setShowClock,
+											},
+											{
+												label: "Show next item button",
+												checked: showNextItemButton,
+												onChange: setShowNextItemButton,
+											},
+										].map(({ label, checked, onChange }) => (
+											<label
+												key={label}
+												style={{
+													display: "flex",
+													alignItems: "center",
+													gap: "0.75rem",
+													padding: "0.75rem",
+													cursor: "pointer",
+													borderRadius: "8px",
+													marginBottom: "0.5rem",
+													backgroundColor: checked
+														? "rgba(255, 255, 255, 0.05)"
+														: "transparent",
+												}}
+											>
+												<input
+													type="checkbox"
+													checked={checked}
+													onChange={(e) => onChange(e.target.checked)}
+													style={{ width: "20px", height: "20px", cursor: "pointer" }}
+												/>
+												<span style={{ fontSize: "1.1rem" }}>{label}</span>
+											</label>
+										))}
+									</div>
 								</>
 							)}
 
@@ -1893,6 +2362,129 @@ export default function LiveDashboard({ serviceId }: { serviceId: string }) {
 													value={fontSizeNextDuration}
 													onChange={(e) =>
 														setFontSizeNextDuration(parseFloat(e.target.value))
+													}
+													style={{ width: "100%" }}
+												/>
+											</div>
+										</div>
+									</div>
+
+									<div>
+										<p
+											style={{
+												opacity: 0.7,
+												marginBottom: "1rem",
+												borderBottom: "1px solid rgba(255,255,255,0.1)",
+												paddingBottom: "0.5rem",
+											}}
+										>
+											Top Bar & Controls
+										</p>
+										<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+											<div>
+												<label
+													style={{
+														display: "block",
+														marginBottom: "0.5rem",
+														fontSize: "0.9rem",
+													}}
+												>
+													Global Timer Size ({fontSizeGlobalTimer}rem)
+												</label>
+												<input
+													type="range"
+													min="0.75"
+													max="5"
+													step="0.1"
+													value={fontSizeGlobalTimer}
+													onChange={(e) =>
+														setFontSizeGlobalTimer(parseFloat(e.target.value))
+													}
+													style={{ width: "100%" }}
+												/>
+											</div>
+											<div>
+												<label
+													style={{
+														display: "block",
+														marginBottom: "0.5rem",
+														fontSize: "0.9rem",
+													}}
+												>
+													Segment Timer Size ({fontSizeTopBarSegmentTimer}rem)
+												</label>
+												<input
+													type="range"
+													min="0.75"
+													max="5"
+													step="0.1"
+													value={fontSizeTopBarSegmentTimer}
+													onChange={(e) =>
+														setFontSizeTopBarSegmentTimer(parseFloat(e.target.value))
+													}
+													style={{ width: "100%" }}
+												/>
+											</div>
+											<div>
+												<label
+													style={{
+														display: "block",
+														marginBottom: "0.5rem",
+														fontSize: "0.9rem",
+													}}
+												>
+													Next Item Size ({fontSizeTopBarNextItem}rem)
+												</label>
+												<input
+													type="range"
+													min="0.75"
+													max="3"
+													step="0.05"
+													value={fontSizeTopBarNextItem}
+													onChange={(e) =>
+														setFontSizeTopBarNextItem(parseFloat(e.target.value))
+													}
+													style={{ width: "100%" }}
+												/>
+											</div>
+											<div>
+												<label
+													style={{
+														display: "block",
+														marginBottom: "0.5rem",
+														fontSize: "0.9rem",
+													}}
+												>
+													Clock Size ({fontSizeClock}rem)
+												</label>
+												<input
+													type="range"
+													min="0.75"
+													max="5"
+													step="0.1"
+													value={fontSizeClock}
+													onChange={(e) => setFontSizeClock(parseFloat(e.target.value))}
+													style={{ width: "100%" }}
+												/>
+											</div>
+											<div style={{ gridColumn: "span 2" }}>
+												<label
+													style={{
+														display: "block",
+														marginBottom: "0.5rem",
+														fontSize: "0.9rem",
+													}}
+												>
+													Next Item Button Size ({fontSizeNextButton}rem)
+												</label>
+												<input
+													type="range"
+													min="0.75"
+													max="2.5"
+													step="0.05"
+													value={fontSizeNextButton}
+													onChange={(e) =>
+														setFontSizeNextButton(parseFloat(e.target.value))
 													}
 													style={{ width: "100%" }}
 												/>

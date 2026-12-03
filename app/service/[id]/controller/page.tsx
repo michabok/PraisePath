@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams } from "next/navigation";
 import ServiceNavigation from "@/components/ServiceNavigation";
+import { calculateTotalTimer } from "@/lib/totalTimer";
 
 interface Item {
 	id: number;
@@ -131,7 +132,7 @@ export default function ControllerPage() {
 
 			if (timerPaused && timerStartRef.current) {
 				// We're resuming - adjust the offset so the display stays the same
-				const { display: currentDisplay } = calculateTotalTimer();
+				const { display: currentDisplay } = getTotalTimerResult();
 
 				// Calculate what the total seconds value should be
 				let targetSeconds = 0;
@@ -280,102 +281,20 @@ export default function ControllerPage() {
 		});
 	};
 
-	const formatTime = (totalSeconds: number): string => {
-		const isNegative = totalSeconds < 0;
-		const absSeconds = Math.abs(totalSeconds);
-		const hours = Math.floor(absSeconds / 3600);
-		const minutes = Math.floor((absSeconds % 3600) / 60);
-		const seconds = Math.floor(absSeconds % 60);
-
-		const sign = isNegative ? "-" : "";
-		if (hours > 0) {
-			return `${sign}${hours}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
-		}
-		return `${sign}${minutes}:${seconds.toString().padStart(2, "0")}`;
-	};
+	const getTotalTimerResult = () =>
+		calculateTotalTimer({
+			mode: timerMode,
+			duration: timerDuration,
+			targetTime: timerTargetTime,
+			offset: timerOffset,
+			paused: timerPaused,
+			startedAt: timerStartRef.current,
+			startTimeOverride: timerStartTime,
+			now: currentTime,
+		});
 
 	// Calculate total timer display
-	const calculateTotalTimer = (): { display: string; isOvertime: boolean } => {
-		if (!timerStartRef.current || timerPaused) {
-			if (timerMode === "countdown") {
-				return { display: formatTime(timerDuration + timerOffset), isOvertime: false };
-			} else if (timerMode === "countdown-to-time" && timerTargetTime) {
-				const [hours, minutes] = timerTargetTime.split(":");
-				const target = new Date();
-				target.setHours(parseInt(hours), parseInt(minutes), 0, 0);
-				const diff = Math.floor((target.getTime() - currentTime.getTime()) / 1000);
-				return { display: formatTime(diff + timerOffset), isOvertime: diff < 0 };
-			} else if (timerMode === "elapsed" && timerStartTime) {
-				// Elapsed mode with start time logic
-				const now = currentTime;
-				const lastOccurrence = new Date(now);
-				lastOccurrence.setHours(timerStartTime.getHours(), timerStartTime.getMinutes(), 0, 0);
-
-				// If we haven't reached today's occurrence yet, check if we should countdown to it
-				if (lastOccurrence > now) {
-					const timeUntil = Math.floor((lastOccurrence.getTime() - now.getTime()) / 1000);
-					// If less than 1 hour ahead, show countdown
-					if (timeUntil < 3600) {
-						return { display: formatTime(-timeUntil + timerOffset), isOvertime: false };
-					}
-				}
-
-				// Otherwise, show elapsed time from the last occurrence
-				if (lastOccurrence > now) {
-					// Time hasn't reached yet and it's more than 1 hour away, use yesterday's occurrence
-					lastOccurrence.setDate(lastOccurrence.getDate() - 1);
-				}
-
-				const elapsed = Math.floor((now.getTime() - lastOccurrence.getTime()) / 1000);
-				return { display: formatTime(elapsed + timerOffset), isOvertime: false };
-			}
-			return { display: formatTime(timerOffset), isOvertime: false };
-		}
-
-		const elapsed = Math.floor((currentTime.getTime() - timerStartRef.current.getTime()) / 1000);
-		const adjustedTime = elapsed + timerOffset;
-
-		if (timerMode === "elapsed") {
-			if (timerStartTime) {
-				// Elapsed mode with start time logic
-				const now = currentTime;
-				const lastOccurrence = new Date(now);
-				lastOccurrence.setHours(timerStartTime.getHours(), timerStartTime.getMinutes(), 0, 0);
-
-				// If we haven't reached today's occurrence yet, check if we should countdown to it
-				if (lastOccurrence > now) {
-					const timeUntil = Math.floor((lastOccurrence.getTime() - now.getTime()) / 1000);
-					// If less than 1 hour ahead, show countdown
-					if (timeUntil < 3600) {
-						return { display: formatTime(-timeUntil + timerOffset), isOvertime: false };
-					}
-				}
-
-				// Otherwise, show elapsed time from the last occurrence
-				if (lastOccurrence > now) {
-					// Time hasn't reached yet and it's more than 1 hour away, use yesterday's occurrence
-					lastOccurrence.setDate(lastOccurrence.getDate() - 1);
-				}
-
-				const elapsedFromStart = Math.floor((now.getTime() - lastOccurrence.getTime()) / 1000);
-				return { display: formatTime(elapsedFromStart + timerOffset), isOvertime: false };
-			}
-			return { display: formatTime(adjustedTime), isOvertime: false };
-		} else if (timerMode === "countdown") {
-			const remaining = timerDuration - adjustedTime;
-			return { display: formatTime(remaining), isOvertime: remaining < 0 };
-		} else if (timerMode === "countdown-to-time" && timerTargetTime) {
-			const [hours, minutes] = timerTargetTime.split(":");
-			const target = new Date(timerStartRef.current);
-			target.setHours(parseInt(hours), parseInt(minutes), 0, 0);
-			const remaining = Math.floor((target.getTime() - currentTime.getTime()) / 1000) + timerOffset;
-			return { display: formatTime(remaining), isOvertime: remaining < 0 };
-		}
-
-		return { display: "00:00", isOvertime: false };
-	};
-
-	const totalTimerResult = calculateTotalTimer();
+	const totalTimerResult = getTotalTimerResult();
 
 	if (loading) return <div className="p-8 text-center">Loading...</div>;
 	if (!service) return <div className="p-8 text-center">Service not found</div>;
